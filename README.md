@@ -177,4 +177,4 @@ test/              host tests (C)                                 tools/      fw
 
 ## License
 
-MIT, see `LICENSE`.
+MIT, see `LICENSE`. The budgie photograph (`budgie.png`) is by BudgieFPV.

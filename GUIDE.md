@@ -49,6 +49,8 @@ The unit shows the budgie splash for 2.5 s and beeps twice, then the main screen
 
 <img src="docs/screens/budgie.png" width="320">
 
+Photo: BudgieFPV.
+
 ## The main screen
 
 <img src="docs/screens/main_idle.png" width="480">
