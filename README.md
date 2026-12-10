@@ -35,6 +35,8 @@ python3 tools/fwmon.py flash build/fw.bin
 Flash from Windows without WSL: open `build/openws3.html` in Thorium, Chrome or Edge (WebHID, no server or driver), press
 **Connect**, then **Install firmware**.  A unit already running OpenWS3 restarts into the loader by itself; otherwise follow the
 page and hold the left button while plugging in USB-C.  `build/openws3.html` is self-contained, so it also works offline.
+A copy is published at <https://budgieshobbies.github.io/openws3-budgie/>: the same self-contained file, rebuilt from the
+`budgie-edition` branch.
 
 ## Monitoring over USB
 
