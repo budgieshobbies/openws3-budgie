@@ -22,9 +22,10 @@
 
 void     adc_scan(void);              /* one pass worth of conversions (fast, plus slow when due) */
 void     adc_scan_slow_now(void);
-uint16_t adc_raw(uint8_t ch);         /* the latest counts (same as adc_now) */
-uint16_t adc_now(uint8_t ch);         /* the latest value */
-uint16_t adc_get(uint8_t ch);         /* the filtered value */
+uint16_t adc_raw(uint8_t ch);         /* the latest counts, before the bandgap and calibration corrections */
+uint16_t adc_base(uint8_t ch);        /* the latest counts after the bandgap correction, before the user calibration */
+uint16_t adc_now(uint8_t ch);         /* the latest calibrated value */
+uint16_t adc_get(uint8_t ch);         /* the filtered calibrated value */
 uint8_t  adc_saturated(uint8_t ch);   /* the latest counts are at full scale: the input is beyond what the ADC measures */
 void     adc_prime(void);             /* scan everything twice so filtered values start at the real readings */
 

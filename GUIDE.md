@@ -1,6 +1,6 @@
-# OpenWS3 user guide
+# OpenWS3 Budgie Edition user guide
 
-How to use a WhoopStor V3 charger running OpenWS3: reading the screen, starting a charge, and what every setting does.
+How to use a WhoopStor V3 charger running OpenWS3 Budgie Edition: reading the screen, starting a charge, and what every setting does.
 All pictures are what the unit's 160 x 80 screen shows; they are drawn by the firmware's own screen code (`make screens`).
 
 > **This firmware is early.** You are charging lithium cells with software that is still being tested. Stay with the
@@ -16,10 +16,11 @@ All pictures are what the unit's 160 x 80 screen shows; they are drawn by the fi
 6. [The menu](#the-menu)
 7. [Running from a weak supply: the limits](#running-from-a-weak-supply-the-limits)
 8. [USB data with XT60 power](#usb-data-with-xt60-power)
-9. [Themes](#themes)
-10. [Sounds](#sounds)
-11. [Default settings](#default-settings)
-12. [When something is wrong](#when-something-is-wrong)
+9. [Calibration](#calibration-bench)
+10. [Themes](#themes)
+11. [Sounds](#sounds)
+12. [Default settings](#default-settings)
+13. [When something is wrong](#when-something-is-wrong)
 
 ## The two buttons
 
@@ -37,12 +38,16 @@ To press both buttons together, press them within about 0.2 s of each other and 
 
 ## Start up
 
-The unit shows its logo and beeps twice, then the main screen. It needs an input of about 4.6 V or more: below that it shows
+The unit shows the budgie splash for 2.5 s and beeps twice, then the main screen. It needs an input of about 4.6 V or more: below that it shows
 `INPUT LOW` and waits until a supply is connected.
 
-| Logo | No input |
+| Budgie splash | No input |
 |---|---|
 | <img src="docs/screens/splash.png" width="320"> | <img src="docs/screens/input_low.png" width="320"> |
+
+`PREFERENCES` > `BUDGIE BIRD` brings the budgie back; any button returns to the menu.
+
+<img src="docs/screens/budgie.png" width="320">
 
 ## The main screen
 
@@ -63,7 +68,7 @@ An empty port reads `0.00V`. A cell reading below 1.00 V is treated as not there
 
 The line under the voltage and the small square in the corner give the port state:
 
-| Line | Square (CLASSIC theme) | Meaning |
+| Line | Square (CLASSIC names; shades vary by theme) | Meaning |
 |---|---|---|
 | `>0.3A` | none | idle: the current this port will charge at when you start |
 | `OFF` (dim) | none | idle, and this port is set to sit the run out |
@@ -112,8 +117,9 @@ The choice is saved a few seconds after your last tap.
 A cell that is **above** the target is discharged down to it (`BLEED`), whichever target you chose.
 Check the target before you insert a cell that you want to keep full.
 
-**Start and stop:** hold **B1** (about 0.35 s). Each port with a cell begins charging, ramping its current up gently. Hold **B1** again to stop.
-A cell inserted after the start is picked up too. A run does not end by itself: when every port says `DONE` the ports stay on guard and top a
+**Start and stop:** hold **B1** (about 0.35 s). The first start after power-up runs the rail self-test first, which takes about a second;
+each port with a cell then begins charging, ramping its current up gently. Hold **B1** again to stop once charging has started; a USB `stop`
+also cancels a pending first-start test. A cell inserted after the start is picked up too. A run does not end by itself: when every port says `DONE` the ports stay on guard and top a
 cell up if it sags, so stop the run when you are done.
 
 The charger beeps twice when a port is done. It stops on its own if the input drops too low or something is wrong with the
@@ -146,7 +152,7 @@ While charging you can look at the values but not change them (`LOCKED`).
 
 <img src="docs/screens/menu_categories.png" width="480">
 
-There are four categories. The top row shows where you are, the key hint, and the position (`1/4`). The bottom row always shows what
+There are five categories. The top row shows where you are, the key hint, and the position (`1/5`). The bottom row always shows what
 the two buttons do right now.
 
 | In | B1 | B2 | OK | BACK |
@@ -172,13 +178,22 @@ While you edit, the item is marked orange and the bottom row changes to `< -`, `
 | | BELOW MIN | what happens when the input falls below that floor: `LIMIT` or `STOP RUN` |
 | | REGULATION | which ports get the available current first: `EQUAL`, `CH1 FIRST` or `HIGH V FIRST` |
 | **PREFERENCES** | SOUND | beeps `ON` or `OFF` |
-| | THEME | the colours: `CLASSIC`, `CALM`, `AMBER`, `HIGH CONTRAST` |
-| | DISABLE USB POWER | `NO` or `YES`. With `YES` the USB-C input is never switched on: use it when the charger is powered from the XT60 and the USB-C is only a data link to a computer (monitor, web page, flashing). A computer then neither powers the unit nor gets power from it. While it is on, the input voltage in the header is green and reads `USB OFF` for a second every four seconds, so you can see at a glance that the USB-C is isolated. On USB alone the unit shows `INPUT LOW` with `USB POWER OFF, USE XT60` and waits for the XT60; the menu still opens, so the setting can be switched back. Not while charging; takes effect at once, switching back to `NO` waits for the next start |
+| | THEME | the colours: `BUDGIE`, `CLASSIC`, `CALM`, `AMBER`, `HIGH CONTRAST` |
+| | DISABLE USB POWER | `NO` or `YES`. With `YES` the USB-C input is never switched on: use it when the charger is powered from the XT60 and the USB-C is only a data link to a computer (monitor, web page, flashing). A computer then neither powers the unit nor gets power from it. While it is on, the input voltage in the header is green and reads `USB OFF` for a second every four seconds, so you can see at a glance that the USB-C is isolated. With `NO`, a measured external input of 6 V or more still keeps the bypass off automatically; a low-voltage USB input may switch it on when the board straps it so. On USB alone with `YES` the unit shows `INPUT LOW` with `USB POWER OFF, USE XT60` and waits for the XT60; the menu still opens, so the setting can be switched back. Not while charging; takes effect at once, switching back to `NO` waits for the next start |
+| | BUDGIE BIRD | shows the budgie screen; any button returns to the menu |
+| **CALIBRATION** | PORT VOLTAGE | guided two-point trim for all six port-voltage readings at 3.80 V and 4.20 V; leave the ports empty and charging stopped |
+| | INPUT VOLTAGE | quick one-point trim for the input-voltage reading; keeps the gain and adjusts only the offset |
+| | ADVANCED | the full two-point editor for any scale, and the rail target between its two points |
+| | RESET ALL | restores every calibration trim and the efficiency estimate to nominal |
 | **DIAGNOSTICS** | | the technical pages, see below |
 
 | CHARGING | LIMITS | PREFERENCES |
 |---|---|---|
 | <img src="docs/screens/menu_charging.png" width="300"> | <img src="docs/screens/menu_limits.png" width="300"> | <img src="docs/screens/menu_preferences.png" width="300"> |
+
+| CALIBRATION |
+|---|
+| <img src="docs/screens/menu_calibration.png" width="300"> |
 
 While a run is going, **OK** on VOLTAGE or CURRENT does nothing and the bottom row says why:
 
@@ -244,8 +259,9 @@ The unit itself stays on and draws a little current: unplug it from the pack whe
 ## USB data with XT60 power
 
 The USB-C input has a switch that, once the USB supply has been negotiated, bypasses a diode in the input path. That switch conducts both
-ways: with it on, the voltage on the XT60 reaches the USB-C connector. So a charger powered from a battery or a bench supply on the XT60
-must not have a computer connected to its USB-C unless the switch is kept off.
+ways: with it on, the voltage on the XT60 reaches the USB-C connector. The firmware now forces that switch off automatically whenever the
+measured input is 6 V or more, so an XT60 or bench supply cannot feed back into the USB-C connector. The **DISABLE USB POWER** setting still
+keeps the switch off in every case; use it when the external supply may be below 6 V.
 
 To use the monitor, the web page or flashing while the charger runs from the XT60:
 
@@ -258,18 +274,76 @@ With the setting on, the switch stays off after every start and cannot be turned
 USB alone the unit shows the amber `INPUT LOW` screen with `USB POWER OFF, USE XT60` and waits for the XT60; the menu still opens to
 switch the setting back. Set it back to `NO` to charge from a USB-C supply again.
 
+## Calibration (bench)
+
+The voltage and current readings leave the factory with nominal scales. The `CALIBRATION` category has a guided port-voltage trim, a quick
+input-voltage trim, the full advanced two-point editor, and `RESET ALL`. The web tool's Advanced calibration panel and
+`python3 tools/fwmon.py cal SCALE` (`v1`..`v6`, `rail`, `vin`, `i1`..`i6`) use the same stored gain and offset.
+
+**Port voltage.** `CALIBRATION` > `PORT VOLTAGE` walks through all six ports at 3.80 V and 4.20 V. Stop charging and leave the ports empty.
+The unit refuses to start on a port that already reads a cell, and it then drives that port itself at 0.3 A, so fit nothing while it runs.
+Connect the DMM to the port being calibrated.
+
+| No cell on the port | Output on, waiting for 3.80 V |
+|---|---|
+| <img src="docs/screens/cal_port_ready.png" width="300"> | <img src="docs/screens/cal_port_active.png" width="300"> |
+
+| Enter the DMM reading | Saved, next port |
+|---|---|
+| <img src="docs/screens/cal_port_point1.png" width="300"> | <img src="docs/screens/cal_port_saved.png" width="300"> |
+
+1. Press both buttons to start the first port. The unit switches only that port on, through a 0.3 A current limit, and waits for its reading
+   to settle at 3.80 V. The status row shows `WAIT FOR OUTPUT` until it is ready.
+2. Enter the DMM reading with `B1`/`B2` and both buttons, as below. The port output goes off while you enter the number.
+3. The unit then drives the same port to 4.20 V for the second point. Enter that DMM reading; the final both-button press fits and saves the
+   gain and offset for that port, and the screen shows `SAVED PORT n`.
+4. Press both buttons again for the next port, or `BACK` to leave. If a port cannot reach its target, or the output times out or is aborted,
+   the screen says so and turns it off.
+
+**Input voltage.** `CALIBRATION` > `INPUT VOLTAGE` is a one-point trim: apply a steady input, capture it, and enter the DMM reading. It keeps
+the existing gain and adjusts only the offset, so use it to correct a small constant error near the voltage you care about. Stop charging
+first. Use `ADVANCED` > `VIN` if you need a full two-point fit.
+
+**Entering a number.** The editor opens on the most significant digit; `B1`/`B2` change that digit and both buttons move to the next digit.
+On the last digit both buttons store the reading. `BACK` steps left and cancels the edit; `BACK` from the first digit abandons that point.
+A raw reading of 0 or 4095, or a value outside the scale's range, is refused with a message.
+
+**Advanced.** `CALIBRATION` > `ADVANCED` is the full editor. `B1`/`B2` choose the scale; the last entry is `RESET ALL`.
+
+| Select the scale | Enter the first reading |
+|---|---|
+| <img src="docs/screens/cal_select.png" width="300"> | <img src="docs/screens/cal_point1.png" width="300"> |
+
+| Second point ready | Saved |
+|---|---|
+| <img src="docs/screens/cal_point2.png" width="300"> | <img src="docs/screens/cal_saved.png" width="300"> |
+
+Apply a steady voltage or current, capture point 1, enter the DMM reading, then repeat at a second well-separated point. Point 2 fits and
+saves the gain and offset. For `RAIL V` between the two points, `B1`/`B2` also choose the target voltage while charging is stopped.
+Current points may be captured while a cell charges; use a steady source for voltage points. `RESET ALL` needs charging stopped and restores
+every scale and the efficiency estimate to nominal after a second both-button confirmation.
+
+**Web tool.** In `Advanced`, the `Calibration` card selects the same scale, shows the live reading and the raw count, and sends each DMM
+reading with its point. Point 2 fits immediately; `Reset all` asks for confirmation and is disabled while charging.
+
+The fit is clamped to a safe range, so a typo cannot hide an over-voltage or over-current from the protections. The assumed converter
+efficiency (90 % default) is stored separately in `settings.cal_eff`.
+
 ## Themes
 
 The theme changes colours only, never behaviour, and applies at once. In every theme the same colours mean the same kind of thing
 (red/orange for charging and warnings, green for good, blue for bleed). A full cell is tinted in every theme, so it shows from
 across the room (green; in `AMBER` a brighter amber).
 
-| CLASSIC | CALM |
+| BUDGIE (default) | CLASSIC |
 |---|---|
-| <img src="docs/screens/main_charging.png" width="360"> | <img src="docs/screens/main_calm.png" width="360"> |
-| **AMBER** | **HIGH CONTRAST** |
-| <img src="docs/screens/main_amber.png" width="360"> | <img src="docs/screens/main_contrast.png" width="360"> |
+| <img src="docs/screens/main_budgie.png" width="360"> | <img src="docs/screens/main_classic.png" width="360"> |
+| **CALM** | **AMBER** |
+| <img src="docs/screens/main_calm.png" width="360"> | <img src="docs/screens/main_amber.png" width="360"> |
+| **HIGH CONTRAST** | |
+| <img src="docs/screens/main_contrast.png" width="360"> | |
 
+`BUDGIE` is the default wild-type dark budgie look: forest-green background, lime voltages, sky-blue input and sunflower warnings.
 `CLASSIC` is the original look, `CALM` colours only what carries meaning, `AMBER` is one hue on black with red for trouble, and
 `HIGH CONTRAST` uses pure colours.
 
@@ -298,7 +372,7 @@ A unit with nothing saved starts with these values:
 | BELOW MIN | LIMIT |
 | REGULATION | CH1 FIRST |
 | SOUND | ON |
-| THEME | CLASSIC |
+| THEME | BUDGIE |
 | DISABLE USB POWER | NO |
 | every port | AUTO |
 
@@ -313,7 +387,6 @@ fault: everything stays off until the power is cycled (the USB link keeps workin
 | amber `INPUT LOW` | the input is below about 4.6 V, at start or during a run (a run is stopped). With DISABLE USB POWER on the second line says `USB POWER OFF, USE XT60` | connect or strengthen the supply, or use a lower current |
 | amber `VCC LOW` | the unit's own supply voltage is 4.4 V or less | try another supply or cable |
 | amber `RAIL OUT OF RANGE`, with repeating beeps | the output rail is out of regulation for a while | check the supply; a run resumes by itself |
-| amber `RAIL TEST` | the rail self-test did not pass yet and is tried again | wait; after 3 tries it becomes `RAIL TEST FAIL` |
 | red `VCC HIGH` | the unit's own supply is over 5.0 V | power off, use a supply of at most the rated voltage |
 | red `RAIL OVERVOLTAGE` | the output rail was beyond what can be measured | power off; see `HARDWARE.md` if it repeats |
 | red `NO RAIL` | the rail has not come up although the input is fine | power off, check the unit; see `HARDWARE.md` |

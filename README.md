@@ -1,11 +1,13 @@
-# OpenWS3 — open firmware for the WhoopStor V3
+# OpenWS3 Budgie Edition — open firmware for the WhoopStor V3
 
 <a href="https://discord.gg/n95aNxqCM"><img src="docs/discord-banner.svg" alt="Join the OpenWS3 Discord: questions, problems, news" width="880"></a>
 
 Open firmware for the WhoopStor V3, a six-port LiPo charger / storage unit built around the STC8H8K64U (8051 core, 64 KB flash).
 Six independent charge ports, four target voltages (4.20 V, 4.35 V, 3.80 V storage, 3.85 V storage), CC/CV charging with termination,
 storage-voltage bleed, input / rail / VCC supervision, a colour LCD UI with a settings menu, **input current and input voltage limits**
-(so it can run from a PC USB port or a weak supply), a USB monitor and button-less flashing.
+(so it can run from a PC USB port or a weak supply), a USB monitor and button-less flashing. This Budgie Edition ships the wild-type
+dark budgie colour theme by default, a budgie splash, a BUDGIE BIRD screen and on-device calibration: a guided two-point trim for each
+port voltage, a quick one-point input-voltage trim, and the full advanced two-point editor; the original themes remain in the PREFERENCES menu.
 
 > **Status: early.** It runs on a real unit (display, buttons, menu, USB monitor, limits, charging) and testing is still ongoing.
 > **You are charging lithium cells with unproven firmware. Supervise it and use it at your own risk.**
@@ -30,10 +32,15 @@ python3 tools/isp.py write build/fw.bin --erase
 python3 tools/fwmon.py flash build/fw.bin
 ```
 
+Flash from Windows without WSL: open `build/openws3.html` in Thorium, Chrome or Edge (WebHID, no server or driver), press
+**Connect**, then **Install firmware**.  A unit already running OpenWS3 restarts into the loader by itself; otherwise follow the
+page and hold the left button while plugging in USB-C.  `build/openws3.html` is self-contained, so it also works offline.
+
 ## Monitoring over USB
 
 The firmware is also a USB HID device (`34bf:1004`, product "OpenWS3"): `python3 tools/fwmon.py watch` shows boot phases, port states,
-voltages, currents, events and faults live; `start`/`stop`/`current`/`voltage` drive it. Details and report layout: `USB.md`.
+voltages, currents, events and faults live; `start`/`stop`/`current`/`voltage` drive it, and `cal` runs a two-point DMM calibration
+for any port voltage, rail, input or port current. Details and report layout: `USB.md`.
 
 `python3 tools/devtool.py` is a terminal UI for bench work: it switches every output by hand (port PWMs and bleed switches,
 global enable, fan, input profile, the rail as a setpoint or a raw duty) and shows every input live (port and rail voltages,
@@ -50,7 +57,7 @@ The Advanced view adds the raw inputs, the limiter, setpoints, an event log and 
 
 Press **B1 and B2 together** (within about 0.2 s of each other) and release. Holding both for 0.8 s (a beep) closes the menu and saves it.
 
-The menu has four categories; **OK** opens one and **BACK** returns to the list of categories (from there, **BACK** closes the menu and saves).
+The menu has five categories; **OK** opens one and **BACK** returns to the list of categories (from there, **BACK** closes the menu and saves).
 
 | Category | Item | Setting |
 |---|---|---|
@@ -61,8 +68,13 @@ The menu has four categories; **OK** opens one and **BACK** returns to the list 
 | | BELOW MIN | what happens when the input is below that minimum: `LIMIT` reduces the charge current smoothly until the input recovers; `STOP RUN` stops charging after a second and shows `V LIMIT` |
 | | REGULATION | how the limits share the budget over the ports: `EQUAL`, `CH1 FIRST`, `HIGH V FIRST` (below) |
 | PREFERENCES | SOUND | on / off |
-| | DISABLE USB POWER | `YES` keeps the USB-C input switched off for good (the XT60 powers the unit, USB is data only); `NO` (default) switches it on at start when the board straps it so |
-| | THEME | colours only, no behaviour change: `CLASSIC` (the original look), `CALM` (colour only where it means something), `AMBER` (one hue on black, red for trouble), `HIGH CONTRAST`. Applies at once |
+| | THEME | colours only, no behaviour change: `BUDGIE` (default: wild-type dark budgie forest green with lime, sky blue and sunflower accents), `CLASSIC` (the original look), `CALM` (colour only where it means something), `AMBER` (one hue on black, red for trouble), `HIGH CONTRAST`. Applies at once |
+| | DISABLE USB POWER | `YES` keeps the USB-C input switched off for good (the XT60 powers the unit, USB is data only); `NO` (default) lets it switch on for a low-voltage USB input when the board straps it so. An external input of 6 V or more always keeps the bypass off automatically, so XT60 power cannot feed back into the USB-C connector |
+| | BUDGIE BIRD | opens the budgie screen; any button returns to the menu |
+| CALIBRATION | PORT VOLTAGE | guided two-point trim (3.80 V and 4.20 V) for all six port-voltage readings, with the port output off while entering digits. Needs charging stopped and no cells fitted |
+| | INPUT VOLTAGE | quick one-point trim of the input-voltage reading; keeps the present gain and adjusts only the offset |
+| | ADVANCED | the full two-point editor for port voltages, rail, input and port currents, plus target adjustment for the rail |
+| | RESET ALL | restores every calibration trim and the efficiency estimate to nominal |
 | DIAGNOSTICS | | the debug pages (below) |
 
 Keys: the two buttons sit under the screen, **left = B1, right = B2**. A tap steps once; holding a button repeats, faster the longer it is held.
@@ -71,7 +83,9 @@ Both buttons together are **OK**, both held for 0.8 s are **BACK**. In a list **
 The bottom row of the screen shows these cues in its corners. Values apply at once and are saved when the menu closes; only changed settings are written.
 
 **The limits.** Both limits work on one power budget, the most the charging ports may draw together (shown on diagnostics page 6). The input
-current is estimated as rail voltage x the sum of the measured port currents / (90 % x input voltage).
+current is estimated as rail voltage x the sum of the measured port currents / (efficiency x input voltage). Efficiency is a stored trim,
+90 % by default; per-channel voltage and current readings have their own two-point gain/offset calibration (`fwmon.py cal`, the on-device
+CALIBRATION > ADVANCED screen, or the Advanced calibration panel in the web tool).
 The current limit sets the budget directly (limit x input voltage). With BELOW MIN on `LIMIT`, the voltage floor keeps a stored budget that shrinks
 while the input is below the floor (a weak source recovers when it is loaded less) and grows slowly once it is back 0.1 V above it; the smaller of the
 two budgets rules. With `STOP RUN` the floor does not regulate: charging stops when the input stays below it for a second.
@@ -143,8 +157,9 @@ src/board.h        pins, ADC channels, PWM — single source of truth
 src/hal.c          the only code that touches registers          src/lcd.c   ST7735S driver (asm byte shifter)
 src/chg.c          per-port charge state machine (pure)           src/sup.c   rail / input / VCC supervision (pure)
 src/limits.c       input current / voltage limits (pure)          src/menu.c  settings menu (pure), rowbuf.c text rows
+src/calmenu.c      on-device calibration screen (pure)            src/budgie_img.h  generated budgie image
 src/ctl.c          rail PI, cal.c units, fmt.c text, input_pure.c buttons, buzz_pure.c patterns, cfg*.c settings
-src/usb.c          USB HID monitor (telemetry + commands)         src/ui.c    screens
+src/usb.c          USB HID monitor (telemetry + commands)         src/ui.c    screens, splash and budgie
 src/dev.c          developer mode: outputs set by the host, guards  src/portset.c  port settings mode (pure)
 src/app.c          boot sequence, 4.5 ms control pass             src/font.c  GENERATED from tools/font5x7.txt
 src/cond.c         screens of the fatal / waiting conditions      src/tele.c  telemetry pages

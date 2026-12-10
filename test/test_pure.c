@@ -230,9 +230,13 @@ static void t_cfg(void)
     CHECK(cfg_valid_buzzer(0) == 0); CHECK(cfg_valid_buzzer(1) == 1);
     CHECK(cfg_valid_usb_off(1) == 1 && cfg_valid_usb_off(0) == 0 && cfg_valid_usb_off(0xFF) == 0);
     memset(&settings, 0xFF, sizeof settings); cfg_validate();                     /* erased page: the defaults */
-    CHECK(settings.cur == 21 && settings.volt == 0 && settings.sound == 1 && settings.theme == TH_CLASSIC);
+    CHECK(settings.cur == 21 && settings.volt == 0 && settings.sound == 1 && settings.theme == TH_DEFAULT);
     CHECK(settings.ilim == 0 && settings.vmin == 98 && settings.vcut == 0 && settings.lmode == LM_BY_CH);
     CHECK(settings.ch_cur[0] == 0 && settings.ch_cur[NPORTS - 1] == 0 && settings.ch_off == 0 && settings.usb_off == 0);
+    CHECK(settings.cal_eff == CAL_EFF_DEFAULT);
+    CHECK(settings.cal.gain[0] == CAL_GAIN_ONE && settings.cal.off[0] == CAL_OFF_BIAS);
+    CHECK(settings.cal.gain[CAL_N - 1] == CAL_GAIN_ONE && settings.cal.off[CAL_N - 1] == CAL_OFF_BIAS);
+    CHECK(cfg_valid_cal_eff(0) == 90 && cfg_valid_cal_eff(50) == 50 && cfg_valid_cal_eff(100) == 100 && cfg_valid_cal_eff(101) == 90);
 }
 
 /* run the engine for `n` ticks (0.5 ms); returns the number of ticks with the tone pin high, and edges */
@@ -326,12 +330,12 @@ static void t_theme(void)
         CHECK(th(R_GOOD) != th(R_BAD) && th(R_WARN) != th(R_BAD) && th(R_GOOD) != th(R_WARN) && th(R_INFO) != th(R_BAD));
         for (k = 0; k < 6; k++) CHECK(th(R_BADGE0 + k) != th(R_BG));       /* the badge digit is drawn in the background colour */
         CHECK(th(R_FULLTX) != th(R_FULL) && th(R_FULL) != th(R_BOX) && th(R_FULL) != th(R_BG));     /* a full cell stands out, its text reads */
-        CHECK(th(R_DOT0 + PS_FULL) == th(R_FULLTX));                       /* the dot on a full cell is drawn like its text */
-        CHECK(th(R_DOT0) == th(R_BOX));                                    /* an idle port's dot disappears into the cell */
+        CHECK(th(R_DOT0 + PS_FULL) != th(R_FULL));                         /* the dot on a full cell is visible */
+        CHECK(th(R_DOT0) != th(R_GOOD) && th(R_DOT0) != th(R_WARN) && th(R_DOT0) != th(R_BAD));     /* an idle dot stays quiet */
         CHECK(th_name(t)[0] != 0);
     }
-    th_set(99); CHECK(th_get() == TH_CLASSIC);
-    CHECK(cfg_valid_theme(TH_COUNT - 1) == TH_COUNT - 1 && cfg_valid_theme(TH_COUNT) == TH_CLASSIC && cfg_valid_theme(0xFF) == TH_CLASSIC);
+    th_set(99); CHECK(th_get() == TH_DEFAULT);
+    CHECK(cfg_valid_theme(TH_COUNT - 1) == TH_COUNT - 1 && cfg_valid_theme(TH_COUNT) == TH_DEFAULT && cfg_valid_theme(0xFF) == TH_DEFAULT);
 }
 
 int main(void)

@@ -17,7 +17,7 @@
 
 #define MENU_ROWS   10                /* row 0 title, rows 1..8 categories or items (at most 4 are used), row 9 hint */
 
-enum { MA_NONE = 0, MA_CHANGED, MA_LOCKED, MA_DIAG, MA_EXIT };
+enum { MA_NONE = 0, MA_CHANGED, MA_LOCKED, MA_DIAG, MA_EXIT, MA_BUDGIE, MA_CAL_PORT, MA_CAL_INPUT, MA_CAL_ADV, MA_CAL_RESET, MA_APPLY, MA_ERROR };
 
 void        menu_open(uint8_t run);                      /* run: charging, which locks the voltage and current */
 void        menu_context(uint8_t run);                   /* refresh run while the menu is open */

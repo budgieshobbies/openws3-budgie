@@ -8,6 +8,7 @@
 #include "font.h"
 #include "theme.h"
 #include "menu.h"
+#include "calmenu.h"
 #include "portset.h"
 #include "input.h"
 #include "dbgscr.h"
@@ -50,6 +51,16 @@ void lcd_text(uint8_t x, uint8_t y, const char *s, uint8_t sx, uint8_t sy, uint1
                 if (x + i < LCD_PX_W && y + r < LCD_PX_H) fb[y + r][x + i] = on ? fg : bg;
             }
     }
+}
+
+void lcd_image(uint8_t x, uint8_t y, uint8_t w, uint8_t h, const CODE uint8_t *pix, const CODE uint16_t *pal, uint16_t bg)
+{
+    unsigned i, j;
+    for (j = 0; j < h && y + j < LCD_PX_H; j++)
+        for (i = 0; i < w && x + i < LCD_PX_W; i++) {
+            uint8_t v = pix[(uint32_t)j * w + i];
+            fb[y + j][x + i] = v ? pal[v] : bg;
+        }
 }
 
 static const char *outdir;
@@ -156,10 +167,58 @@ static void menu_screens(void)
     draw_menu(); save("menu_edit");
     keys(1, EV_BACK); keys(1, EV_BACK); keys(1, EV_B2); keys(1, EV_OK);   /* PREFERENCES */
     draw_menu(); save("menu_preferences");
+    keys(1, EV_BACK); keys(1, EV_B2); keys(1, EV_OK);                /* CALIBRATION */
+    draw_menu(); save("menu_calibration");
 
     menu_open(1);                                                    /* charging: voltage and current are locked */
     keys(1, EV_OK); keys(1, EV_OK);
     draw_menu(); save("menu_locked");
+}
+
+static void draw_cal(void)
+{
+    uint8_t r;
+    ui_text_enter();
+    for (r = 0; r < CALMENU_ROWS; r++) {
+        const char *t = calmenu_text(r);
+        ui_text_row(r, t, r == 0 ? th(R_INFO) : t[0] == '*' ? th(R_WARN) : t[0] == '>' ? th(R_GOOD) : th(R_TEXT));
+    }
+}
+
+static void cal_screens(void)
+{
+    calmenu_open(0);
+    calmenu_live(3200, cal_port_mv(3200));
+    draw_cal(); save("cal_select");
+    calmenu_event(EV_OK);
+    draw_cal(); save("cal_point1");
+    { uint8_t i; for (i = 0; i < 4; i++) calmenu_event(EV_OK); }
+    calmenu_live(3600, cal_port_mv(3600));
+    draw_cal(); save("cal_point2");
+    calmenu_event(EV_OK);
+    { uint8_t i; for (i = 0; i < 4; i++) calmenu_event(EV_OK); }
+    draw_cal(); save("cal_saved");
+}
+
+/* the guided PORT VOLTAGE walk-through: one port, 3.80 V then 4.20 V */
+static void cal_port_screens(void)
+{
+    uint16_t r;
+    calmenu_open_mode(CALMODE_PORT, 0);
+    r = vu(3800); calmenu_live(r, cal_port_mv(r));
+    draw_cal(); save("cal_port_ready");                   /* no cell on the port */
+    calmenu_event(EV_OK);                                 /* switch the port on at 3.80 V */
+    calmenu_event(EV_OK);                                 /* nothing ready yet: WAIT FOR OUTPUT */
+    draw_cal(); save("cal_port_active");
+    calmenu_out_ready(1);
+    calmenu_event(EV_OK);                                 /* capture point 1, output off */
+    draw_cal(); save("cal_port_point1");
+    { uint8_t i; for (i = 0; i < 4; i++) calmenu_event(EV_OK); }   /* confirm: now 4.20 V */
+    r = vu(4200); calmenu_live(r, cal_port_mv(r));
+    calmenu_out_ready(1);
+    calmenu_event(EV_OK);                                 /* capture point 2, output off */
+    { uint8_t i; for (i = 0; i < 4; i++) calmenu_event(EV_OK); }   /* confirm: fits and saves */
+    draw_cal(); save("cal_port_saved");
 }
 
 static void diag_screen(void)
@@ -203,6 +262,7 @@ int main(int argc, char **argv)
     th_set(settings.theme);
 
     ui_splash(); save("splash");
+    ui_budgie(); save("budgie");
     ui_message(R_WAIT, "INPUT LOW", "CHECK THE SUPPLY", "4.52V", 0); save("input_low");
     th_set(settings.theme);
 
@@ -219,8 +279,11 @@ int main(int argc, char **argv)
 
     ports_screens();
     menu_screens();
+    cal_screens();
+    cal_port_screens();
     diag_screen();
 
-    themed("calm", TH_CALM); themed("amber", TH_AMBER); themed("contrast", TH_CONTRAST);
+    themed("classic", TH_CLASSIC); themed("calm", TH_CALM); themed("amber", TH_AMBER); themed("contrast", TH_CONTRAST);
+    themed("budgie", TH_BUDGIE);
     return 0;
 }

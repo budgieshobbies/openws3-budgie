@@ -55,15 +55,22 @@ charge current is lower. The firmware therefore cannot measure a bleed current; 
 * The input profile pin (P5.3) is a bypass around a diode in the USB-C input path, set at boot when the strap P3.4 reads low (V: with it off
   the input of a USB-powered unit sits about 0.6 V lower, 5.15 to 4.53 V, and VCC about 0.24 V lower, 4.55 to 4.31 V; the drop is a diode's,
   with load too). It also conducts backwards (V): with it on, a supply on the XT60 is fed into the USB-C connector. Not known: what the
-  strap is wired to. The menu setting DISABLE USB POWER keeps the pin off: `hal_profile` in `hal.c` is the only place that drives it, and
-  it never sets it while the setting is on.
+  strap is wired to. The menu setting DISABLE USB POWER keeps the pin off: `hal_profile` in `hal.c` never sets it while the setting is on.
+  `hal_profile_guard` also forces it off while the measured input is 6 V or more, so an XT60 or bench supply cannot feed back into the
+  USB-C connector even with the setting off. Driver and guard are the only places that drive the pin.
 * The global charge enable (P5.2) raises the voltage of an empty port by about 0.3 V (V); read port voltages with it on only when a cell is present.
-* Input current is **estimated** (rail voltage x sum of port currents / (90 % x input voltage)); the 90 % converter efficiency is a guess.
+* Input current is **estimated** (rail voltage x sum of port currents / (efficiency x input voltage)); the converter efficiency is stored
+  (`settings.cal_eff`, 90 % by default). Each port voltage/current, the rail and the input also have a per-channel gain/offset trim from the
+  two-point calibration (`src/calib.c`, the on-device `CALIBRATION` screens, the web panel or `fwmon.py cal`), clamped so a bad calibration
+  cannot hide an over-voltage or over-current.
+* The rail self-test runs on the first start, not during boot: a supply that cannot survive the two-level sweep then fails a start instead of
+  resetting the unit in a boot loop. Three failed tries are still fatal (`RAIL TEST FAIL`).
 
 ## Settings storage
 
-Settings use the chip's IAP (EEPROM area of the flash): the first 512-byte sector (offset 0), a layout byte followed by the
-fields of `cfg_t` (`src/cfg.h`). A page without the current layout byte loads the defaults.
+Settings use the chip's IAP (EEPROM area of the flash): the first 512-byte sector (offset 0), a layout byte (`0xB6`) followed by the
+fields of `cfg_t` (`src/cfg.h`), including the `cal_eff` efficiency trim and the per-channel `calib_t` gain/offset table. A page without the
+current layout byte loads the defaults, so updating from an older layout resets the settings and calibration once.
 The area size is chosen when a unit is flashed and some units have only 2 KB, so nothing is placed beyond the first sector.
 
 ## Flashing

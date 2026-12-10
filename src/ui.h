@@ -25,6 +25,7 @@ typedef struct {
 } ui_state_t;
 
 void ui_splash(void);
+void ui_budgie(void);
 /* full-screen message: the title (1x2, in the colour of role), a line under it (1x1) and up to two more lines (big 2x2, small 1x1); 0 = none */
 void ui_message(uint8_t role, const char *title, const char *line2, const char *big, const char *small);
 void ui_message_big(const char *big);     /* only the big line of the message on the screen, again (a number that changes) */

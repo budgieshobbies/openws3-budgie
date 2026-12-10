@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Host tool for the OpenWS3 (WhoopStor V3 open firmware)'s USB monitor interface (HID, 34bf:1004, no driver; Linux hidraw).
+Host tool for the OpenWS3 Budgie Edition (WhoopStor V3 open firmware)'s USB monitor interface (HID, 34bf:1004, no driver; Linux hidraw).
 Layout and commands: USB.md.
 
   fwmon.py status                  one decoded snapshot
@@ -38,7 +38,7 @@ vcc_volts = lambda bandgap: 1.19 * 4096 / bandgap if bandgap else 0
 vmin_volts = lambda v: v * 0.05 if v <= 200 else 10 + (v - 200) * 0.5        # limits.h VMIN_MV
 
 
-THEMES = ['CLASSIC', 'CALM', 'AMBER', 'HIGH CONTRAST']
+THEMES = ['CLASSIC', 'CALM', 'AMBER', 'HIGH CONTRAST', 'BUDGIE']
 LMODE = ['EQUAL', 'CH1 FIRST', 'HIGH V FIRST']
 P_NONE = 10000                       # budget value meaning "no limit"
 _lim = {}                            # the latest page 2 (limits / supervision), merged into every page 1 report
@@ -55,7 +55,7 @@ def parse_limits(r):
     return dict(lim=dict(
         ilim=r[8], vmin=r[9], vcut=r[10], lmode=r[11], budget=u16(r, 12), p_cur=u16(r, 14), p_vol=u16(r, 16), est_ma=u16(r, 18), bcnt=u16(r, 20),
         trip=r[22], active=r[23], gate=list(r[24:30]), want=list(r[30:36]), pset=list(r[36:42]), stack=r[46], setpoint=u16(r, 42), target=u16(r, 44),
-        any_active=r[51], sup_stop=r[52], rail_cut=r[54], rail_alarm=r[55], fan=r[56], build=(u16(r, 57) << 16) | u16(r, 59), dirty=r[61], pre=r[47], sound=r[48], theme=r[49], usb_off=r[50]))
+        any_active=r[51], sup_stop=r[52], eff=r[53], rail_cut=r[54], rail_alarm=r[55], fan=r[56], build=(u16(r, 57) << 16) | u16(r, 59), dirty=r[61], pre=r[47], sound=r[48], theme=r[49], usb_off=r[50]))
 
 
 def parse_dev(r):
@@ -250,6 +250,40 @@ def flash(path):
 
 ITEMS = ['ilim', 'vmin', 'vcut', 'lmode', 'sound', 'theme', 'usbpower']     # USB.md command 11
 
+# USB.md command 12: the scale index, and how the DMM reading is entered
+CAL_SCALES = ['v1', 'v2', 'v3', 'v4', 'v5', 'v6', 'rail', 'vin', 'i1', 'i2', 'i3', 'i4', 'i5', 'i6']
+
+
+def calibrate(scale, reset):
+    """Two-point calibration: put the load/supply at a first point, enter the DMM reading, repeat at a second point."""
+    if reset:
+        res = command(13)
+        print('calibration reset:', RESULT.get(res, res))
+        sys.exit(0 if res == 0 else 1)
+    if scale is None:
+        print('scales: ' + ', '.join(CAL_SCALES) + '   (voltage: V, current: A; use --reset to restore nominal)')
+        return
+    n = CAL_SCALES.index(scale)
+    is_current = n >= 8
+    unit = 'A' if is_current else 'V'
+    print('%s: two-point calibration with a DMM. Use two well separated, steady points.' % scale.upper())
+    for point in (1, 2):
+        raw = input('  %s reading at point %d (%s): ' % ('current' if is_current else 'voltage', point, unit)).strip().lower().rstrip(unit)
+        try:
+            value = int(round(float(raw) * 1000))
+        except ValueError:
+            sys.exit('not a number: %r' % raw)
+        if value <= 0:
+            sys.exit('the reading must be positive')
+        time.sleep(0.5)                                  # let the reading settle before the device captures its raw count
+        res = command(12, n, extra=bytes([point]) + struct.pack('>H', min(value, 65535)))
+        print('  point %d: %s' % (point, RESULT.get(res, res)))
+        if res != 0:
+            sys.exit(1)
+        if point == 1:
+            input('  change the load/supply to the second point, then press Enter...')
+    print('calibration saved')
+
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -265,6 +299,8 @@ def main():
     p.add_argument('n', type=int, choices=range(1, 7)); p.add_argument('value')
     i = sub.add_parser('set', help='a menu item: ' + ', '.join(ITEMS))
     i.add_argument('item', choices=ITEMS); i.add_argument('value', type=int, help='the raw value, as in USB.md command 11')
+    cal = sub.add_parser('cal', help='two-point calibration with a DMM: cal v1, cal i1, cal --reset')
+    cal.add_argument('scale', nargs='?', choices=CAL_SCALES); cal.add_argument('--reset', action='store_true')
     a = ap.parse_args()
 
     if a.cmd == 'status':
@@ -275,13 +311,14 @@ def main():
                   ('  stack free %d bytes' % t['lim']['stack'] if t['phase'] == 7 else ''))
             if t['phase'] == 7:
                 L = t['lim']
-                print('settings  max in %s  min in %s  below-min %s  regulation %s  sound %s  theme %s  usb power %s' % (
+                print('settings  max in %s  min in %s  below-min %s  regulation %s  sound %s  theme %s  usb power %s  efficiency %d%%' % (
                     '%.1fA' % (L['ilim'] / 10) if L['ilim'] else 'off', '%.2fV' % vmin_volts(L['vmin']) if L['vmin'] else 'off', 'STOP RUN' if L['vcut'] else 'LIMIT',
                     LMODE[L['lmode']] if L['lmode'] < len(LMODE) else L['lmode'], 'on' if L['sound'] else 'off',
-                    THEMES[L['theme']] if L['theme'] < len(THEMES) else L['theme'], 'disabled' if L['usb_off'] else 'on'))
+                    THEMES[L['theme']] if L['theme'] < len(THEMES) else L['theme'], 'disabled' if L['usb_off'] else 'on', L.get('eff', 0)))
     elif a.cmd == 'watch': watch(a.n, a.raw)
     elif a.cmd == 'log': log(a.file, a.secs)
     elif a.cmd == 'flash': flash(a.file)
+    elif a.cmd == 'cal': calibrate(a.scale, a.reset); return
     else:
         code, arg = {'stop': (1, 0), 'start': (2, 0), 'ping': (5, 0), 'isp': (6, 0)}.get(a.cmd, (None, 0))
         if a.cmd == 'current': code, arg = 3, 7 * round(a.amps * 10)

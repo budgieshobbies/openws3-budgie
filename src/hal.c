@@ -46,11 +46,13 @@ static volatile uint32_t __xdata g_ticks;       /* 0.5 ms ticks since boot */
  *
  * Runs before the C runtime: drive every power-path pin low while they are still quasi-bidirectional
  * (a strong 0 even before the port mode registers are written).  */
-static uint8_t XD profile_ok;  /* 1 once the settings are loaded (hal_profile_allow): until then the input bypass cannot be turned on */
+static uint8_t XD profile_ok;   /* 1 once the settings are loaded (hal_profile_allow): until then the input bypass cannot be turned on */
+static uint8_t XD profile_lock; /* 1 while the measured input is external: P5.3 must stay off */
 
 unsigned char __sdcc_external_startup(void)
 {
     profile_ok = 0;            /* not left to whatever the RAM holds */
+    profile_lock = 0;
     P2 = 0x00;                 /* PWM pins + two enables low */
     P4 = 0x02;                 /* enables, beep, power low; LCD CS (P4.1) idle high */
     P5 = 0x03;                 /* P5.2/P5.3 low; LCD RST/DC idle high */
@@ -173,7 +175,8 @@ void hal_power(uint8_t on)  { POWER_EN = on; }
    the host. And not before the settings are loaded, so no ordering of the start-up can turn it on first. The bypass conducts backwards, so
    a supply on the XT60 would be fed into the USB-C connector (HARDWARE.md). */
 void hal_profile_allow(void) { profile_ok = 1; }
-void hal_profile(uint8_t on){ PROFILE = on && profile_ok && !settings.usb_off; }
+void hal_profile_guard(uint8_t external) { profile_lock = external; if (external) PROFILE = 0; }
+void hal_profile(uint8_t on){ PROFILE = on && profile_ok && !settings.usb_off && !profile_lock; }
 
 void hal_all_off(void)
 {

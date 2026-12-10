@@ -19,14 +19,18 @@ static const CODE palette_t PAL[TH_COUNT] = {
     /* HIGH CONTRAST: pure colours on black */
     { { 0x0000, 0x3186, 0xFFFF, 0xFFE0, 0xFFFF, 0xBDF7, 0xD800, 0xFE40, 0x07E0, 0xF800, 0x07FF, 0x07E0, 0x0000, 0xFFE0 },
       { 0xF800, 0x07E0, 0x033F, 0xFFE0, 0xF81F, 0x07FF },
-      { 0x3186, 0xFFE0, 0xF800, 0xFE40, 0x0000, 0x033F, 0xF81F, 0x07E0 } }
+      { 0x3186, 0xFFE0, 0xF800, 0xFE40, 0x0000, 0x033F, 0xF81F, 0x07E0 } },
+    /* BUDGIE: wild-type dark budgie, forest green with lime, sky blue and sunflower accents */
+    { { 0x0881, 0x1122, 0xF79C, 0x569F, 0x8FE8, 0x5BCB, 0x12C6, 0xFCE3, 0x072E, 0xF9E6, 0x3DFE, 0x364E, 0x00A1, 0xFFB3 },
+      { 0x8FE8, 0xFEAA, 0x569F, 0xB4FB, 0xF7BE, 0x4E7B },
+      { 0x2A27, 0xFEAA, 0xFCE3, 0xFD89, 0xF7BE, 0x3DFE, 0xF9F1, 0xB7B9 } }
 };
 
-static const char *const NAME[TH_COUNT] = { "CLASSIC", "CALM", "AMBER", "HIGH CONTRAST" };
+static const char *const NAME[TH_COUNT] = { "CLASSIC", "CALM", "AMBER", "HIGH CONTRAST", "BUDGIE" };
 
 static uint8_t XD active;
 
-void th_set(uint8_t theme) { active = theme < TH_COUNT ? theme : TH_CLASSIC; }
+void th_set(uint8_t theme) { active = theme < TH_COUNT ? theme : TH_DEFAULT; }
 uint8_t th_get(void) { return active; }
 uint16_t th(uint8_t role) { return ((const CODE uint16_t *)&PAL[active])[role]; }
-const char *th_name(uint8_t theme) { return NAME[theme < TH_COUNT ? theme : TH_CLASSIC]; }
+const char *th_name(uint8_t theme) { return NAME[theme < TH_COUNT ? theme : TH_DEFAULT]; }

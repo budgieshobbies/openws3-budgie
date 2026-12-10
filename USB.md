@@ -31,7 +31,7 @@ sags: reading = count × 1071 / bandgap count, then cal.h. Every other channel i
 | 9 | current setting (iu: 21 = 0.3 A … 91 = 1.3 A, ×7 per 0.1 A) |
 | 10 | firmware release: major in the high nibble, minor in the low (`src/version.h`); 0 on firmware that predates it |
 | 11 | stop reason: 0 none, 1 input low, 2 VCC low, 3 rail, 4 user, 5 minimum input voltage (user setting) |
-| 12 | low nibble: the condition now, as a stop reason (byte 11: 1 input low, 2 VCC low, 3 rail out of range, 5 minimum input voltage; the first three have a screen of their own); high nibble: screen open on the LCD (0 = main, 1..6 = diagnostics page, 13 = port settings, 14 = developer mode, 15 = menu) |
+| 12 | low nibble: the condition now, as a stop reason (byte 11: 1 input low, 2 VCC low, 3 rail out of range, 5 minimum input voltage; the first three have a screen of their own); high nibble: screen open on the LCD (0 = main, 1..6 = diagnostics page, 11 = calibration, 12 = budgie, 13 = port settings, 14 = developer mode, 15 = menu) |
 | 13–15 | last event: sequence (increments), code (1 port done, 2 port fault, 3 stopped), port 0..5 (or the stop reason for code 3) |
 | 16, 17 | last command: its sequence number, result (0 ok, 1 refused, 2 unknown) |
 | 18–23 | port states 1..6: 0 idle, 1 probe, 2 charge, 3 rest, 4 done, 5 bleed, 6 fault, 7 wait (a cell far above the rail: no port charges until it has bled down) |
@@ -63,9 +63,9 @@ Same header (bytes 0–7, byte 3 = 2, head / tail sequence in bytes 2 / 63). Eve
 | 42, 43 / 44, 45 | the rail setpoint and the cell target voltage of the chosen target, vu |
 | 46 | stack bytes never used since boot (internal RAM; the margin left at the deepest point so far) |
 | 47 | pre-release: the beta number of the firmware release (`src/version.h`), 0 for a final release or firmware that predates it |
-| 48–50 | settings: SOUND (1 = on), THEME (0..3), DISABLE USB POWER (1 = yes) |
+| 48–50 | settings: SOUND (1 = on), THEME (0..4), DISABLE USB POWER (1 = yes) |
 | 51 | some port is charging or bleeding (global enable) |
-| 52–56 | supervisor: stop reason (waiting condition: 1 input low, 2 VCC low, 3 rail out of range), reserved (0), fatal condition (0 none, 0x10 VCC over 5.0 V, 0x11 rail overvoltage, 0x12 no rail), rail alarm (stop reason 3), fan |
+| 52–56 | supervisor: stop reason (waiting condition: 1 input low, 2 VCC low, 3 rail out of range), converter efficiency trim (`cal_eff`, percent), fatal condition (0 none, 0x10 VCC over 5.0 V, 0x11 rail overvoltage, 0x12 no rail), rail alarm (stop reason 3), fan |
 | 57–60 | build id: the first 8 hex digits of the git commit the firmware was built from, 32 bit (the page is not sent in developer mode; use byte 10 of page 1 there) |
 | 61 | 1 if the source tree had uncommitted changes when it was built |
 
@@ -106,8 +106,8 @@ Same header (byte 3 = 4). Zero before the run phase.
 
 | Cmd | Argument | Effect |
 |---|---|---|
-| 1 | – | stop charging (staggered, like the button). Always allowed |
-| 2 | – | start charging. Refused if already running or if a supervisor stop is active |
+| 1 | – | stop charging (staggered, like the button), or cancel a pending start. Always allowed |
+| 2 | – | start charging. Refused if already running or if a supervisor stop is active. Accepted while the rail self-test is pending; the reply is OK and charging starts after the test passes |
 | 3 | current in iu (21, 28 … 91) | set the charge current, stored in EEPROM. Refused while running or if not a valid step |
 | 4 | voltage 0..3 | set the target voltage (0 = 4.20 V, 1 = 4.35 V, 2 = 3.80 V storage, 3 = 3.85 V storage), stored in EEPROM. Refused while running |
 | 5 | – | ping |
@@ -116,7 +116,9 @@ Same header (byte 3 = 4). Zero before the run phase.
 | 8 | bytes 1, 3–18 (below) | developer mode: set the outputs. Must be repeated at least every 0.5 s. Refused outside developer mode or from another session |
 | 9 | – | leave developer mode: everything off, back to the main screen. Holding both buttons on the unit does the same |
 | 10 | port 0..5, value in byte 3 | set one port's value, as in page 2 bytes 36–41 (0 off, 1 auto, else a current step in iu), stored in EEPROM. Refused while running, while that port settings mode on the unit is editing, or if not a valid value |
-| 11 | item in byte 1, value in byte 3 | set a menu item, stored in EEPROM and applied at once: item 0 MAX IN AMPS (0.1 A, 0 = off), 1 MIN IN VOLTS (as page 2 bytes 8–11), 2 BELOW MIN (1 = stop the run), 3 REGULATION (0..2), 4 SOUND (1 = on), 5 THEME (0..3), 6 DISABLE USB POWER (1 = yes). Refused unless the main screen is open (not the menu, a debug page, port settings or developer mode), or if not a value the menu offers |
+| 11 | item in byte 1, value in byte 3 | set a menu item, stored in EEPROM and applied at once: item 0 MAX IN AMPS (0.1 A, 0 = off), 1 MIN IN VOLTS (as page 2 bytes 8–11), 2 BELOW MIN (1 = stop the run), 3 REGULATION (0..2), 4 SOUND (1 = on), 5 THEME (0..4), 6 DISABLE USB POWER (1 = yes). Refused unless the main screen is open (not the menu, a debug page, port settings or developer mode), or if not a value the menu offers |
+| 12 | scale in byte 1, point in byte 3, value in bytes 4–5 | calibration point: store a DMM reading for one scale (below). Refused in developer mode or after a fatal stop |
+| 13 | – | reset the calibration table to nominal gain/offset and efficiency to 90 %, stored in EEPROM. Refused while running |
 
 Command 8: byte 1 flags (b0 global enable, b1 fan, b2 profile, b3 beep (a 0→1 change beeps once), b4 rail on raw duty), byte 3 switch
 pins (bit k = port k+1 to the bleed path), bytes 4–5 the rail: a setpoint in vu (at most 3972 = 4.35 V) or, with b4, a raw duty
@@ -125,3 +127,19 @@ with command 7: only that host is obeyed, so two tools cannot fight over the out
 quiet for 0.5 s. Guards that stay on: a port above
 4.40 V or 2.8 A is cut, an input or VCC stop holds the ports off, the fan also runs when the board is warm, a rail over-voltage is
 the usual fatal error. The main power enable P4.7 is not offered (it would cut the unit's own supply).
+
+## Calibration
+
+Each ADC scale has a Q12 gain and a signed offset in `settings.cal`; `adc_now` applies them after the VIN bandgap correction. Command 12
+takes scale in byte 1, point in byte 3 (`1` or `2`) and the DMM reading in bytes 4–5, big-endian, in mV for a voltage or mA for a current:
+
+| Scale | Reading | Scale | Reading |
+|---|---|---|---|
+| 0..5 | port 1..6 voltage | 6 | rail voltage |
+| 7 | input voltage | 8..13 | port 1..6 current |
+
+`fwmon.py cal SCALE` collects the two points and sends them; `cal --reset` sends command 13. The same commands drive the on-device
+CALIBRATION > ADVANCED screen and the Advanced calibration panel in the web tool. The first point is remembered in RAM until the
+second. Current points may be captured while a cell charges so the calibration can be done under load. A raw reading of 0 or 4095 is refused,
+as is a fit whose gain or offset leaves the safe range; the applied correction is clamped to 0..4095 counts so it cannot mask an
+over-voltage or over-current. A reset or a new layout defaults to gain 1.0 and offset 0. The efficiency trim in page 2 byte 53 is separate and defaults to 90 %.

@@ -9,6 +9,7 @@
 #include "theme.h"
 #include "cfg.h"
 #include "cal.h"
+#include "calib.h"
 #include "ctl.h"
 #include "chg.h"
 #include "sup.h"
@@ -21,6 +22,7 @@
 #include "limits.h"
 #include "dev.h"
 #include "portset.h"
+#include "calmenu.h"
 #include "tele.h"
 #include "cond.h"
 
@@ -30,6 +32,13 @@
 #define SELFTEST_TOL2    80       /* ... phase 2 (servo to the 4.35 V target) within this many */
 #define BG_GLITCH        15       /* bandgap counts (~1.4 % of VCC) off the baseline: treat as a supply glitch */
 #define LCD_RECONFIG_PASSES 222   /* ~1 s */
+#define INPUT_EXTERNAL_MV 6000    /* above this the input is an external supply, not a 5 V USB source: keep the P5.3 bypass off */
+#define SPLASH_MS        2500     /* the budgie splash stays up this long */
+#define CAL_ISET         21       /* port calibration current (iu): 0.3 A, enough to hold a loaded port and safe on a small supply */
+#define CAL_I_MAX        100      /* abort the calibration output above this current (iu, ~1.5 A) */
+#define CAL_TOL          35       /* the port voltage is close enough to the target (vu, ~38 mV) */
+#define CAL_STABLE       20       /* ... for this many passes before the point may be captured */
+#define CAL_TIMEOUT_MS   20000    /* one calibration output target is never left on longer than this */
 
 static uint8_t  XD rail_hold, run, strap, stop_reason, alarm_ui;   /* alarm_ui: the STOP_* reason the display shows, 0 = none */
 static uint8_t  XD view;                         /* the small line of the port cells while charging (ui.h): 0 = the items take turns */
@@ -44,8 +53,12 @@ static uint8_t  XD stack_free, stack_div;     /* the stack's never-used bytes, r
 static uint8_t  XD screen, text_row;          /* text_row: the row of the menu / diagnostics drawn next */
 static uint8_t  XD fatal_code, cond;          /* sup.h SF_* latched until the power is cycled; the condition now (SF_* or STOP_*), 0 = none */
 static uint8_t  XD test_ok, test_tries;       /* the rail self-test: passed, failed so far */
+static uint8_t  XD test_wanted, start_wanted; /* a start asked for the self-test / should start when it passes */
 static uint32_t XD test_at;                   /* ms: the next try */
 static uint32_t XD t_next;
+static uint16_t XD cal_duty;                  /* port calibration output: the current-loop duty */
+static uint8_t  XD cal_out_last, cal_port_last, cal_oc, cal_good;
+static uint32_t XD cal_out_at;                /* ms: when the present calibration output target started */
 static chg_in_t  XD cin;
 static chg_out_t XD cout;
 static ui_state_t XD ui;
@@ -55,7 +68,7 @@ static tele_ctx_t XD tctx;                    /* what the telemetry reads (tele.
 
 /* ------------------------------------------------------------------------------------------------------------- */
 
-static void apply_limits(void) { lim_cfg.ilim = settings.ilim; lim_cfg.vmin = settings.vmin; lim_cfg.vcut = settings.vcut; lim_cfg.mode = settings.lmode; }
+static void apply_limits(void) { lim_cfg.ilim = settings.ilim; lim_cfg.vmin = settings.vmin; lim_cfg.vcut = settings.vcut; lim_cfg.mode = settings.lmode; lim_cfg.eff = settings.cal_eff; }
 
 static void outputs_off(void)
 {
@@ -69,6 +82,60 @@ static void rail_servo(uint16_t setpoint)
 {
     rail_duty = ctl_rail_step((int16_t)adc_get(ADC_RAIL), (int16_t)setpoint);
     hal_rail((uint16_t)rail_duty);
+}
+
+static uint8_t within(uint16_t r, uint16_t t, uint16_t tol);
+static uint8_t cal_active(void) { return screen == SCR_CAL && calmenu_mode() == CALMODE_PORT; }
+static uint16_t cal_setpoint(void)
+{
+    if (calmenu_output() == CAL_OUT_380) return sup_setpoint(VOLT_3_80);
+    if (calmenu_output() == CAL_OUT_420) return sup_setpoint(VOLT_4_20);
+    return sup_setpoint(settings.volt);
+}
+
+static void cal_out_reset(void)
+{
+    cal_duty = 0; cal_out_last = cal_port_last = cal_oc = cal_good = 0; cal_out_at = 0;
+}
+
+static void cal_out_fault(void)
+{
+    outputs_off();
+    cal_out_reset();
+    calmenu_out_fault();
+}
+
+/* The guided port calibration output: one port only, a 0.3 A current loop, the rail under the calibration setpoint.  The port's own
+ * voltage is what is being trimmed, so the loop is only there to keep a cell or a load from pulling the reading down; the initial port
+ * check and the over-voltage / over-current / timeout guards are the safety. */
+static void cal_out_pass(void)
+{
+    uint8_t out = calmenu_output(), p = calmenu_port();
+    uint16_t v, i;
+    if (!out) {
+        if (cal_out_last) { outputs_off(); cal_out_reset(); }
+        return;
+    }
+    if (run || fatal_code || sout.stop) { cal_out_fault(); return; }
+    if (out != cal_out_last || p != cal_port_last) {
+        outputs_off();
+        if (adc_get(port_v_ch(p)) >= V_DEAD) { cal_out_fault(); return; }       /* a cell is still on the port */
+        cal_duty = 0; cal_oc = cal_good = 0; cal_out_at = hal_ms();
+        cal_out_last = out; cal_port_last = p;
+        sup_reset(); ctl_rail_reset(rail_duty);
+        calmenu_out_ready(0);
+    }
+    v = adc_get(port_v_ch(p)); i = adc_get(port_i_ch(p));
+    if (v >= V_FAULT || i >= CAL_I_MAX) { if (++cal_oc >= 3) { cal_out_fault(); return; } }
+    else cal_oc = 0;
+    if ((uint32_t)(hal_ms() - cal_out_at) >= CAL_TIMEOUT_MS) { cal_out_fault(); return; }
+    if (i >= CAL_ISET * 2u) cal_duty = 0;                  /* a sudden load: cut first, ramp again */
+    else cal_duty = (uint16_t)ctl_port_step((int16_t)cal_duty, CAL_ISET, (int16_t)i);
+    hal_pwm(p, cal_duty); hal_sw(p, 0);
+    hal_global(1);
+    if (within(v, calmenu_output() == CAL_OUT_380 ? sup_target(VOLT_3_80) : sup_target(VOLT_4_20), CAL_TOL)) {
+        if (++cal_good >= CAL_STABLE) calmenu_out_ready(1);
+    } else cal_good = 0;
 }
 
 /* Staggered shut-down: ports 1+4, 2+5, 3+6, 75 ms apart, so the supply never sees all six
@@ -125,6 +192,7 @@ static uint8_t selftest(void)
 void app_boot(void)
 {
     uint8_t n;
+    uint16_t vin_mv;
 
     cfg_load();                                      /* flash reads are safe before anything is powered */
     th_set(settings.theme); apply_limits();
@@ -135,13 +203,17 @@ void app_boot(void)
     tctx.stop = &stop_reason; tctx.alarm = &alarm_ui; tctx.stack = &stack_free;
     tele_init(&tctx);
 
-    hal_power(1);                                    /* main power enable, first on */
+    hal_irq_on();
+    adc_prime();                                     /* measure the input before the main power path and the P5.3 bypass come on */
+    vin_mv = cal_vin_mv(adc_get(ADC_VIN));
     strap = hal_strap();
-    if (!strap) hal_profile(1);                      /* P5.3 set when the strap is low */
+    hal_profile_guard(vin_mv >= INPUT_EXTERNAL_MV);
+    if (!strap) hal_profile(1);                      /* P5.3 set when the strap is low, and only on a low-voltage USB input */
+
+    hal_power(1);                                    /* main power enable, first on: the rail itself is still at 0 */
+    hal_delay_ms(20);
     rail_duty = 100; hal_rail(100);                  /* rail PWM starts at 100/400 */
     ctl_rail_reset(rail_duty);
-    hal_irq_on();
-
     adc_prime();
     for (n = 0; n < BOOT_RAIL_PASSES; n++) {         /* the rail comes up under the regulator; what is wrong with the supply or the rail is the main loop's */
         adc_scan(); rail_servo(sup_setpoint(settings.volt));
@@ -156,7 +228,7 @@ void app_boot(void)
     lcd_init();
     ui_splash();
     buzz_play(PAT_BOOT);
-    hal_delay_ms(1000);
+    hal_delay_ms(SPLASH_MS);
 
     sup_reset();
 
@@ -165,7 +237,7 @@ void app_boot(void)
     bg_ref = adc_get(ADC_BANDGAP); lcd_cnt = 0; bg_quiet = 0;
     t_next = hal_ticks();
     run = 0; stop_reason = 0; alarm_ui = 0; screen = 0;
-    fatal_code = cond = 0; cond_forget(); test_ok = test_tries = 0; test_at = 0;
+    fatal_code = cond = 0; cond_forget(); test_ok = test_tries = test_wanted = start_wanted = 0; test_at = 0;
     lim_reset();
     chg_init();
     stack_free = hal_stack_free();                   /* after the boot, which may go deepest; then about once a second */
@@ -179,7 +251,11 @@ static void save_later(void) { save_at = hal_ms() + SAVE_DELAY_MS; if (!save_at)
 static uint8_t start_run(void)
 {
     if (save_at) save_main();
-    if (run || sout.stop != STOP_NONE || fatal_code || !test_ok) return 0;
+    if (run || sout.stop != STOP_NONE || fatal_code) return 0;
+    if (!test_ok) {                                  /* the rail test is deferred until a start, so a weak or high-power USB input cannot boot-loop in it */
+        test_wanted = start_wanted = 1; test_at = 0;
+        return 1;
+    }
     run = 1; stop_reason = 0; chg_init(); lim_reset();
     return 1;
 }
@@ -189,6 +265,7 @@ static void show(uint8_t s)
 {
     screen = s; text_row = 0;
     if (s == SCR_DEV) ui_message(R_BAD, "DEV MODE", "HOLD BOTH KEYS TO EXIT", 0, 0);
+    else if (s == SCR_BUDGIE) ui_budgie();
     else ui_text_enter();
 }
 
@@ -233,13 +310,39 @@ static uint8_t set_item(uint8_t item, uint8_t v)
     return 1;
 }
 
+/* Two-point calibration (USB.md command 12): the host sends the DMM reading twice, at two loads; the second point fits and saves the
+ * gain/offset.  It is allowed while charging: current calibration needs a real load, and only the interpretation of the readings changes;
+ * the output duties are not touched. */
+static uint8_t XD cal_scale, cal_n;
+static uint16_t XD cal_raw[2], cal_val[2];
+
+static uint8_t cal_point(const uint8_t *c) REENT
+{
+    uint8_t scale = c[1], point = c[3], ch;
+    uint16_t value = (uint16_t)((uint16_t)c[4] << 8 | c[5]);
+    uint16_t raw;
+    if (fatal_code || screen == SCR_DEV || scale >= CAL_N || (point != 1 && point != 2)) return 0;
+    if (point == 1) { cal_scale = scale; cal_n = 0; }
+    else if (cal_n != 1 || cal_scale != scale) return 0;
+    ch = calib_ch(scale);
+    if (ch == 0xFF) return 0;
+    raw = adc_base(ch);
+    if (!raw || raw >= 4095) return 0;               /* open / saturated: no useful point */
+    cal_raw[cal_n] = raw; cal_val[cal_n] = value; cal_n++;
+    if (cal_n < 2) return 1;
+    cal_n = 0;
+    if (!calib_fit_measured(&settings.cal, scale, cal_raw[0], cal_raw[1], cal_val[0], cal_val[1])) return 0;
+    cfg_save();
+    return 1;
+}
+
 /* host commands (USB.md): executed here, in the main loop, with the same rules as the buttons */
 static void usb_service(void)
 {
     uint8_t c[USB_CMD], res = 0;
     if (!usb_cmd_get(c)) return;
     switch (c[0]) {
-    case CMD_STOP: if (run) stop_run(STOP_USER); break;                                       /* stop (always allowed) */
+    case CMD_STOP: if (run) stop_run(STOP_USER); else test_wanted = start_wanted = 0; break;   /* stop, or cancel a pending start */
     case CMD_START: res = screen != SCR_DEV && start_run() ? 0 : 1; break;                    /* start (not in developer mode) */
     case CMD_SET_CURRENT:                                                                            /* set current (units), not while running */
         if (run || !cal_cur_valid(c[1])) { res = 1; break; }
@@ -262,6 +365,11 @@ static void usb_service(void)
         portset_put(c[1], c[3]); cfg_save();
         break;
     case CMD_SET_ITEM: res = screen || !set_item(c[1], c[3]); break;                              /* a menu item: byte 1 = item, byte 3 = value; main screen only */
+    case CMD_CAL_POINT: res = cal_point(c) ? 0 : 1; break;                                        /* two-point calibration: byte 1 = scale, */
+    case CMD_CAL_RESET:                                                                           /* byte 3 = point, bytes 4..5 = mV / mA */
+        if (run) { res = 1; break; }
+        calib_default(&settings.cal); settings.cal_eff = CAL_EFF_DEFAULT; cfg_save();
+        break;
     default: res = 2; break;
     }
     tele_cmd(c[2], res);
@@ -292,7 +400,59 @@ static void mode_result(uint8_t a, void (*open)(void), void (*leave)(void))
 
 static void diag_open(void) { show(1); }
 
-static void menu_key(uint8_t ev)  { mode_result(menu_event(ev), diag_open, menu_leave); }
+static void bud_key(void)
+{
+    show(SCR_MENU);
+    buzz_play(PAT_KEY);
+}
+
+static void cal_live(void)
+{
+    uint8_t s = calmenu_scale();
+    uint8_t ch;
+    uint16_t raw, value;
+    if (s >= CAL_N) return;
+    ch = s == CAL_VIN ? ADC_VIN : calib_ch(s);
+    raw = adc_base(ch);
+    if (s == CAL_VIN) value = cal_vin_mv(raw);
+    else if (calib_is_current(s)) value = cal_port_ma(raw);
+    else value = cal_port_mv(raw);
+    calmenu_live(raw, value);
+    calmenu_context(run);
+}
+
+static void cal_open(uint8_t mode)
+{
+    if (mode == CALMODE_PORT) { outputs_off(); cal_out_reset(); }
+    calmenu_open_mode(mode, run);
+    show(SCR_CAL);
+    buzz_play(PAT_KEY);
+}
+
+static void cal_key(uint8_t ev)
+{
+    uint8_t a = calmenu_event(ev);
+    if (a == MA_APPLY) cfg_save();
+    if (a == MA_ERROR) buzz_play(PAT_ERROR);
+    else if (a == MA_LOCKED) buzz_play(PAT_ERROR);
+    else if (a == MA_EXIT) {
+        if (calmenu_mode() == CALMODE_PORT) { outputs_off(); cal_out_reset(); }
+        show(SCR_MENU);
+        buzz_play(PAT_KEY);
+    }
+    else if (a) buzz_play(PAT_KEY);
+}
+
+static void menu_key(uint8_t ev)
+{
+    uint8_t a = menu_event(ev);
+    if (a == MA_BUDGIE) { show(SCR_BUDGIE); buzz_play(PAT_KEY); }
+    else if (a == MA_CAL_PORT) cal_open(CALMODE_PORT);
+    else if (a == MA_CAL_INPUT) cal_open(CALMODE_INPUT);
+    else if (a == MA_CAL_ADV) cal_open(CALMODE_ADV);
+    else if (a == MA_CAL_RESET) cal_open(CALMODE_RESET);
+    else mode_result(a, diag_open, menu_leave);
+}
 
 /* the port settings mode on the main screen: drawn over it, saved when it closes */
 static void ports_enter(void) { portset_open(run); screen = SCR_PORTS; ui_main_init(); }
@@ -307,6 +467,8 @@ static void handle_buttons(void)
     while ((ev = input_get()) != EV_NONE) {
         if (screen == SCR_DEV) { if (ev == EV_BACK) dev_leave(); continue; }     /* the buttons are only watched (page 3) */
         if (screen == SCR_MENU) { menu_key(ev); continue; }
+        if (screen == SCR_CAL) { cal_key(ev); continue; }
+        if (screen == SCR_BUDGIE) { bud_key(); continue; }
         if (screen == SCR_PORTS) { ports_key(ev); continue; }
         if (screen) {                                    /* diagnostics: right = next page, left = previous, BACK = the menu */
             if (ev == EV_B2) show((uint8_t)(screen % DBG_PAGES + 1));
@@ -346,13 +508,18 @@ static void handle_buttons(void)
     }
 }
 
-/* The rail self-test (rail authority: it must servo to the 3.80 V and 4.35 V levels), once, as soon as nothing waits and the rail is up.  A
- * low input is not a failure of it: that waits first.  Starting a run needs it passed. */
+/* The rail self-test (rail authority: it must servo to the 3.80 V and 4.35 V levels).  It is deferred until a start asks for it: a supply
+ * that cannot survive the two-level sweep then fails a start, not the boot.  A low input waits first. */
 static void test_step(void)
 {
-    if (selftest()) test_ok = 1;
-    else if (++test_tries >= TEST_TRIES) go_fatal(SF_TEST);
-    else test_at = hal_ms() + 1000;
+    if (selftest()) {
+        test_ok = 1; test_wanted = 0;
+        if (start_wanted) { start_wanted = 0; run = 1; stop_reason = 0; chg_init(); lim_reset(); }
+    } else if (++test_tries >= TEST_TRIES) {
+        test_wanted = start_wanted = 0; go_fatal(SF_TEST);
+    } else {
+        test_at = hal_ms() + 1000;                   /* try again after the supply recovers */
+    }
     sup_reset();                                     /* the rail went through two levels: its counters start again */
 }
 
@@ -379,12 +546,11 @@ static void pace(void)
 static uint8_t supervise(void)
 {
     sin.vin = adc_get(ADC_VIN); sin.rail = adc_get(ADC_RAIL); sin.rail_sat = adc_saturated(ADC_RAIL); sin.bandgap = adc_get(ADC_BANDGAP); sin.adc0 = adc_get(0);
-    sin.setpoint = screen == SCR_DEV ? dev_setpoint() : sup_setpoint(settings.volt);
+    sin.setpoint = screen == SCR_DEV ? dev_setpoint() : cal_active() ? cal_setpoint() : sup_setpoint(settings.volt);
     sup_pass(&sin, &sout);
     if (sout.fatal) { go_fatal(sout.fatal); return 0; }
     cond = sout.stop;                                /* STOP_VIN, STOP_VCC, STOP_RAIL: waiting, on the screen */
-    if (!test_ok && screen != SCR_DEV && !run && !cond && sout.rail_up && (int32_t)(hal_ms() - test_at) >= 0) test_step();
-    if (!cond && !test_ok && test_tries) cond = C_TESTING;
+    if (!test_ok && test_wanted && screen != SCR_DEV && !run && !cond && sout.rail_up && (int32_t)(hal_ms() - test_at) >= 0) test_step();
     return 1;
 }
 
@@ -392,7 +558,10 @@ static uint8_t supervise(void)
    edited and are saved when it closes */
 static void mode_pass(void)
 {
-    if (screen == SCR_PORTS) {
+    if (screen == SCR_CAL) {
+        cal_live();
+        calmenu_context(run);
+    } else if (screen == SCR_PORTS) {
         portset_context(run);
         if (portset_pass() == MA_EXIT) ports_leave();
     } else if (screen && screen != SCR_DEV) {
@@ -501,10 +670,17 @@ static void dbg_fill(void)
 
 /* One piece of the display per pass (the bus is slow): a row of the menu or of a diagnostics page, the screen of a condition, or one
    element of the main screen. */
-static void display_pass(void)
+static void display_pass(void) REENT
 {
+    if (screen == SCR_BUDGIE) return;
     ui_fill();
-    if (screen && screen != SCR_MENU && screen != SCR_PORTS) {
+    if (screen == SCR_CAL) {
+        static const char * XD t;
+        t = calmenu_text(text_row);
+        ui_text_row(text_row, t, text_row == 0 ? th(R_INFO) : text_row == CALMENU_ROWS - 1 ? th(R_DIM) : th(R_TEXT));
+        if (++text_row == CALMENU_ROWS) text_row = 0;
+        cond_forget();
+    } else if (screen && screen != SCR_MENU && screen != SCR_PORTS) {
         dbg_fill();
         ui_text_row(text_row, dbg_text(screen, text_row), text_row == 0 ? th(R_INFO) : th(R_TEXT));
         if (++text_row == DBG_ROWS) text_row = 0;
@@ -527,13 +703,14 @@ void app_pass(void)
 {
     pace();
     adc_scan();
+    hal_profile_guard(cal_vin_mv(adc_get(ADC_VIN)) >= INPUT_EXTERNAL_MV);   /* external input: never let P5.3 feed it back into USB-C */
     if (!++stack_div) stack_free = hal_stack_free();
     if (fatal_code) { fatal_pass(); return; }
     handle_buttons();
     usb_service();
     if (save_at && (int32_t)(hal_ms() - save_at) >= 0) save_main();
     mode_pass();
-    if (screen != SCR_DEV) rail_servo(sup_setpoint(settings.volt));              /* developer mode runs the rail itself */
+    if (screen != SCR_DEV) rail_servo(cal_active() ? cal_setpoint() : sup_setpoint(settings.volt));   /* developer mode runs the rail itself */
 
     if (!supervise()) return;
     lcd_watch();
@@ -549,6 +726,12 @@ void app_pass(void)
     }
     hal_fan(sout.fan);
     if (sout.stop == STOP_RAIL && !buzz_busy()) buzz_play(PAT_RAIL_ALARM);
+    if (cal_active()) {                              /* guided port calibration: its own output, not the charger */
+        cal_out_pass();
+        display_pass();
+        tele_pass(PH_RUN);
+        return;
+    }
 
     limit_pass();
     charge_pass();

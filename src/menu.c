@@ -7,22 +7,25 @@
 #include "cfg.h"
 
 /* items are numbered category by category; CAT_FIRST[c] .. CAT_FIRST[c + 1] - 1 belong to category c (diagnostics is an action, no items) */
-enum { IT_VOLT, IT_CURRENT, IT_ILIM, IT_VMIN, IT_VCUT, IT_LMODE, IT_SOUND, IT_THEME, IT_USBOFF, NITEMS };
-enum { CAT_CHARGE, CAT_LIMITS, CAT_PREFS, CAT_DIAG, NCATS };
-static const uint8_t CAT_FIRST[NCATS + 1] = { IT_VOLT, IT_ILIM, IT_SOUND, NITEMS, NITEMS };
+enum { IT_VOLT, IT_CURRENT, IT_ILIM, IT_VMIN, IT_VCUT, IT_LMODE, IT_SOUND, IT_THEME, IT_USBOFF, IT_BUDGIE,
+       IT_CAL_PORT, IT_CAL_INPUT, IT_CAL_ADV, IT_CAL_RESET, NITEMS };
+enum { CAT_CHARGE, CAT_LIMITS, CAT_PREFS, CAT_CAL, CAT_DIAG, NCATS };
+static const uint8_t CAT_FIRST[NCATS + 1] = { IT_VOLT, IT_ILIM, IT_SOUND, IT_CAL_PORT, NITEMS, NITEMS };
 
 static uint8_t XD level, cat, cursor, editing, backup, running;      /* level 0: the categories (cursor = category), 1: one category's items */
+static uint8_t XD action_dummy;
 static char XD rowtxt[ROW_COLS + 1];
 static char XD tmp[12];
 
-static const char *const CAT_LABEL[NCATS] = { "CHARGING", "LIMITS", "PREFERENCES", "DIAGNOSTICS" };
-static const char *const LABEL[NITEMS] = { "VOLTAGE", "CURRENT", "MAX IN AMPS", "MIN IN VOLTS", "BELOW MIN", "REGULATION", "SOUND", "THEME", "DISABLE USB POWER" };
+static const char *const CAT_LABEL[NCATS] = { "CHARGING", "LIMITS", "PREFERENCES", "CALIBRATION", "DIAGNOSTICS" };
+static const char *const LABEL[NITEMS] = { "VOLTAGE", "CURRENT", "MAX IN AMPS", "MIN IN VOLTS", "BELOW MIN", "REGULATION", "SOUND", "THEME", "DISABLE USB POWER", "BUDGIE BIRD", "PORT VOLTAGE", "INPUT VOLTAGE", "ADVANCED", "RESET ALL" };
 
 /* the setting each item edits, and the largest value of the plain choices (the current and the two limits step by their own rules) */
-static uint8_t XD *const CODE SLOT[NITEMS] = { &settings.volt, &settings.cur, &settings.ilim, &settings.vmin, &settings.vcut, &settings.lmode, &settings.sound, &settings.theme, &settings.usb_off };
-static const CODE uint8_t MAX[NITEMS] = { NVOLTS - 1, 0, 0, 0, 1, LM_NMODES - 1, 1, TH_COUNT - 1, 1 };
+static uint8_t XD *const CODE SLOT[NITEMS] = { &settings.volt, &settings.cur, &settings.ilim, &settings.vmin, &settings.vcut, &settings.lmode, &settings.sound, &settings.theme, &settings.usb_off, &action_dummy, &action_dummy, &action_dummy, &action_dummy, &action_dummy };
+static const CODE uint8_t MAX[NITEMS] = { NVOLTS - 1, 0, 0, 0, 1, LM_NMODES - 1, 1, TH_COUNT - 1, 1, 0, 0, 0, 0, 0 };
 
-static uint8_t is_locked(uint8_t it) { return running && (it == IT_VOLT || it == IT_CURRENT || it == IT_USBOFF); }
+static uint8_t is_locked(uint8_t it) { return running && (it == IT_VOLT || it == IT_CURRENT || it == IT_USBOFF || it == IT_CAL_PORT || it == IT_CAL_INPUT || it == IT_CAL_RESET); }
+static uint8_t is_action(uint8_t it) { return it == IT_BUDGIE || (it >= IT_CAL_PORT && it <= IT_CAL_RESET); }
 
 void menu_open(uint8_t run) { level = cat = cursor = 0; editing = 0; running = run; }
 void menu_context(uint8_t run) { running = run; }
@@ -67,7 +70,12 @@ uint8_t menu_event(uint8_t ev)
             cat = cursor; level = 1; cursor = 0;
             return MA_CHANGED;
         }
+        if (item() == IT_BUDGIE) return MA_BUDGIE;
         if (is_locked(item())) return MA_LOCKED;
+        if (item() == IT_CAL_PORT) return MA_CAL_PORT;
+        if (item() == IT_CAL_INPUT) return MA_CAL_INPUT;
+        if (item() == IT_CAL_ADV) return MA_CAL_ADV;
+        if (item() == IT_CAL_RESET) return MA_CAL_RESET;
         backup = *SLOT[item()]; editing = 1;
         return MA_CHANGED;
     }
@@ -94,6 +102,11 @@ static void value(uint8_t it)
         break;
     case IT_VCUT:    s = v ? "STOP RUN" : "LIMIT"; break;
     case IT_LMODE:   s = lim_mode_name(v); break;
+    case IT_BUDGIE:  rb_right("SHOW", ROW_COLS - 1); return;
+    case IT_CAL_PORT:
+    case IT_CAL_INPUT:
+    case IT_CAL_ADV:
+    case IT_CAL_RESET: rb_right("OPEN", ROW_COLS - 1); return;
     }
     rb_right(s, ROW_COLS - 1);
 }
@@ -117,7 +130,7 @@ const char *menu_text(uint8_t row)
     } else {                                             /* short cues in the corners, above the two buttons under the screen */
         rb_str(editing ? "< -" : "< UP");
         rb_pad(editing ? 5 : 7);
-        rb_str(editing ? "BOTH OK HOLD:UNDO" : level ? "BOTH = EDIT" : "BOTH = OPEN");
+        rb_str(editing ? "BOTH OK HOLD:UNDO" : level && is_action(item()) ? "BOTH = OPEN" : level ? "BOTH = EDIT" : "BOTH = OPEN");
         rb_right(editing ? "+ >" : "DOWN >", ROW_COLS - 1);
     }
     return rb_end();

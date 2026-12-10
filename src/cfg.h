@@ -5,9 +5,10 @@
 #include "compat.h"
 #include "sup.h"
 #include "board.h"
+#include "calib.h"
 
 #define CFG_ADDR     0x0000           /* the start of the EEPROM area: units flashed with a small one (2 KB) work too */
-#define CFG_LAYOUT   0xB5             /* change it whenever cfg_t changes: an old page then loads the defaults */
+#define CFG_LAYOUT   0xB6             /* change it whenever cfg_t changes: an old page then loads the defaults */
 
 typedef struct {
     uint8_t cur;                      /* charge current, iu: 21..91 (0.3..1.3 A) */
@@ -18,6 +19,8 @@ typedef struct {
     uint8_t ch_cur[NPORTS];           /* a current per port, 0 = the global one */
     uint8_t ch_off;                   /* bit k set: port k sits the run out */
     uint8_t usb_off;                  /* 1 = DISABLE USB POWER: the input bypass (P5.3) is never turned on, see hal_profile */
+    uint8_t cal_eff;                  /* assumed converter efficiency, percent (limits.h lim_cfg_t.eff) */
+    calib_t cal;                      /* per-scale gain / offset applied by adc_now() (calib.h) */
 } cfg_t;
 
 extern cfg_t XD settings;
@@ -29,10 +32,11 @@ uint8_t cfg_valid_buzzer(uint8_t raw);        /* anything but 0 = on (erased 0xF
 uint8_t cfg_valid_ilim(uint8_t raw);          /* 0 (off) or 5..100 (0.1 A), else 0 */
 uint8_t cfg_valid_vmin(uint8_t raw);          /* 0 (off) or 96..230 (limits.h VMIN_MV), else 4.90 V */
 uint8_t cfg_valid_lmode(uint8_t raw);         /* a limits.h LM_* regulation mode, else LM_BY_CH */
-uint8_t cfg_valid_theme(uint8_t raw);         /* a theme.h TH_* theme, else TH_CLASSIC */
+uint8_t cfg_valid_theme(uint8_t raw);         /* a theme.h TH_* theme, else TH_DEFAULT */
 uint8_t cfg_valid_ch_cur(uint8_t raw);        /* 21, 28 ... 91, else 0 (same as the global setting) */
 uint8_t cfg_valid_ch_off(uint8_t raw);        /* one bit per port, else (erased flash) none */
 uint8_t cfg_valid_usb_off(uint8_t raw);       /* 1 = USB power disabled, else 0 */
+uint8_t cfg_valid_cal_eff(uint8_t raw);       /* 50..100 percent, else 90 */
 void    cfg_validate(void);                   /* every field of `settings` through its rule */
 
 /* target only */

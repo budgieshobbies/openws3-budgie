@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>OpenWS3</title>
+<title>OpenWS3 Budgie Edition</title>
 <!--
   OpenWS3 in the browser: a monitor and control panel for the charger (ports, start / stop, charge current and voltage), a firmware
   updater, and, in the Advanced view, the limiter, the event log and developer mode, which switches every output by hand.
@@ -141,7 +141,7 @@ dialog .actions { justify-content: flex-end; }
 </head>
 <body>
 <header>
-  <h1>OpenWS3</h1>
+  <h1>OpenWS3 Budgie Edition</h1>
   <span id="conn">not connected</span>
   <a id="updChip" class="chip" href="#fwcard" hidden>Update available</a>
   <a class="guide" href="https://github.com/openws3/openws3/blob/main/GUIDE.md" target="_blank" rel="noopener">User guide</a>
@@ -243,6 +243,23 @@ sudo udevadm control --reload-rules</pre>
         nothing while a menu or another screen is open on the unit. The storage voltages leave a cell at about half charge for long-term storage.</p>
     </details>
   </section>
+  <section class="card adv fwonly mononly" id="calCard">
+    <h2>Calibration</h2>
+    <p class="hint">Two-point trim for one ADC scale at a time. Stop charging, apply a stable voltage or current, read it with a DMM and
+      enter the reading here. Point 1 stores the raw ADC count; point 2 fits and saves the gain and offset. Reset all returns every
+      trim and the efficiency estimate to nominal.</p>
+    <div class="form">
+      <div><label for="cScale">Scale</label><select id="cScale"></select></div>
+      <div><label for="cMeas">DMM reading (<span id="cUnit">mV</span>)</label><input id="cMeas" type="number" min="0" step="1" inputmode="numeric"></div>
+    </div>
+    <div class="kv" id="cLive"></div>
+    <div class="actions">
+      <button id="bCal1" disabled>Capture point 1</button>
+      <button id="bCal2" disabled>Capture point 2</button>
+      <button id="bCalReset" class="danger" disabled>Reset all</button>
+    </div>
+    <div class="hint" id="cMsg"></div>
+  </section>
   <section class="card adv fwonly">
     <h2>Supply and inputs</h2>
     <div class="kv" id="inputs"></div>
@@ -326,8 +343,24 @@ const BG_NOM = 1071;                                // the bandgap count the vol
 const rd = (raw, bg) => bg ? raw * BG_NOM / bg : raw;       // the input voltage only; every other channel is a plain count
 const vinV = r => (r + 1) * 0.4 / 61;                // a VIN reading in volts (cal.c)
 const vminV = v => v <= 200 ? v * 0.05 : 10 + (v - 200) * 0.5;   // MIN IN VOLTS setting in volts (limits.h VMIN_MV)
-const CMD = { STOP: 1, START: 2, SET_CURRENT: 3, SET_VOLTAGE: 4, ISP: 6, DEV_ENTER: 7, DEV_SET: 8, DEV_LEAVE: 9, PORT_VALUE: 10, SET_ITEM: 11 };   // USB.md
+const CMD = { STOP: 1, START: 2, SET_CURRENT: 3, SET_VOLTAGE: 4, ISP: 6, DEV_ENTER: 7, DEV_SET: 8, DEV_LEAVE: 9, PORT_VALUE: 10, SET_ITEM: 11, CAL_POINT: 12, CAL_RESET: 13 };   // USB.md
 const DF = { GLOBAL: 1, FAN: 2, PROFILE: 4, BEEP: 8, RAW: 16 };
+const CAL = [
+  { name: 'PORT V1', unit: 'mV', max: 4499, step: 1, volts: d => d.v[0], raw: d => d.v[0] },
+  { name: 'PORT V2', unit: 'mV', max: 4499, step: 1, volts: d => d.v[1], raw: d => d.v[1] },
+  { name: 'PORT V3', unit: 'mV', max: 4499, step: 1, volts: d => d.v[2], raw: d => d.v[2] },
+  { name: 'PORT V4', unit: 'mV', max: 4499, step: 1, volts: d => d.v[3], raw: d => d.v[3] },
+  { name: 'PORT V5', unit: 'mV', max: 4499, step: 1, volts: d => d.v[4], raw: d => d.v[4] },
+  { name: 'PORT V6', unit: 'mV', max: 4499, step: 1, volts: d => d.v[5], raw: d => d.v[5] },
+  { name: 'RAIL V', unit: 'mV', max: 4499, step: 1, volts: d => d.rail, raw: d => d.rail },
+  { name: 'INPUT V', unit: 'mV', max: 26850, step: 10, volts: d => rd(d.vin, d.bandgap), raw: d => d.vin, vin: true },
+  { name: 'PORT I1', unit: 'mA', max: 2000, step: 1, amps: d => d.i[0], raw: d => d.i[0] },
+  { name: 'PORT I2', unit: 'mA', max: 2000, step: 1, amps: d => d.i[1], raw: d => d.i[1] },
+  { name: 'PORT I3', unit: 'mA', max: 2000, step: 1, amps: d => d.i[2], raw: d => d.i[2] },
+  { name: 'PORT I4', unit: 'mA', max: 2000, step: 1, amps: d => d.i[3], raw: d => d.i[3] },
+  { name: 'PORT I5', unit: 'mA', max: 2000, step: 1, amps: d => d.i[4], raw: d => d.i[4] },
+  { name: 'PORT I6', unit: 'mA', max: 2000, step: 1, amps: d => d.i[5], raw: d => d.i[5] }
+];
 const SCR_DEV = 14;
 const SEND_EVERY = 10;                               // telemetry reports (10 ms each) between commands: the firmware's watchdog is 0.5 s
 const HIST = 500;                                    // plot samples (page 3 every 20 ms: 10 s)
@@ -343,6 +376,7 @@ const P_NONE = 10000;                                // page 2: budget value mea
 let dev = null, kind = '', fw = null, busy = false, pickLoader = null, p1 = null, p2 = null, p3 = null, p4 = null, out = null;
 const events = [];                                   // the monitor's log, newest first
 let nrx = 0, lastRx = 0, sending = false, dirty = false, beep = 0, seq = 1, msg = '', reopening = false, leaving = false, entering = false;
+let calScale = 0, calPoint = 0, calBusy = false, calMsg = '';
 const hist = [...Array(6)].map(() => []);
 const $ = id => document.getElementById(id);
 const six = f => [0, 1, 2, 3, 4, 5].map(f);          // one value per port
@@ -560,7 +594,7 @@ const SETTINGS = [
   ['Regulation', 'gLimits', 3, 'lmode', LMODE.map((t, n) => [n, t])],
   ['Sound', 'gPrefs', 4, 'sound', [[1, 'on'], [0, 'off']]],
   ['USB power', 'gPrefs', 6, 'usbOff', [[0, 'on'], [1, 'disabled']]],
-  ['Theme', 'gPrefs', 5, 'theme', ['classic', 'calm', 'amber', 'high contrast'].map((t, n) => [n, t])],
+  ['Theme', 'gPrefs', 5, 'theme', ['classic', 'calm', 'amber', 'high contrast', 'budgie'].map((t, n) => [n, t])],
 ].map(([name, group, item, key, opts]) => {
   const label = document.createElement('div'), sel = document.createElement('select');
   opts.forEach(([v, t]) => sel.add(new Option(t, v)));
@@ -813,6 +847,62 @@ function syncControls() {                            // the controls show what w
   $('rRaw').value = $('nRaw').value = o.raw;
 }
 
+/* ---- calibration, Advanced only ---- */
+const calSel = $('cScale');
+CAL.forEach((c, i) => calSel.add(new Option(c.name, i)));
+calSel.onchange = () => { calScale = +calSel.value; calPoint = 0; calMsg = ''; calSync(); };
+const calReady = () => !!dev && kind === 'fw' && p1 && p1.phase !== 128 && performance.now() - lastRx < 1500 && !inDev();
+const calCanCapture = () => calReady() && (!p1.run || !!CAL[calScale].amps);
+function calSync() {
+  const sc = CAL[calScale];
+  $('cUnit').textContent = sc.unit;
+  $('cMeas').max = sc.max; $('cMeas').step = sc.step;
+  const ready = calReady() && !calBusy, canCap = calCanCapture() && !calBusy;
+  calSel.disabled = !calReady() || calBusy;
+  $('cMeas').disabled = !canCap;
+  $('bCal1').disabled = !canCap;
+  $('bCal2').disabled = !canCap || calPoint !== 1;
+  $('bCalReset').disabled = !ready || !!p1.run;
+  $('cMsg').textContent = calMsg || (p1 && p1.phase === 128 ? 'Fatal stop: power-cycle the unit before calibrating.' : p1 && p1.run ? (sc.amps ? 'Charging: current calibration can run under load; reset stays disabled.' : 'Stop charging to calibrate this voltage scale.') : !calReady() ? 'Connect the unit to calibrate.' : '');
+  if (!p1) { $('cLive').innerHTML = item('Live reading', '-'); return; }
+  const v = sc.vin ? vinV(sc.volts(p1)) : sc.volts ? sc.volts(p1) * V : sc.amps(p1) * A;
+  const unit = sc.vin || sc.volts ? ' V' : ' A';
+  $('cLive').innerHTML = item('Live reading', v.toFixed(sc.vin ? 2 : 3) + unit, sc.raw(p1) + ' cnt') +
+    item('Scale', sc.name, 'max ' + sc.max + ' ' + sc.unit) + item('Point 1', calPoint ? 'captured' : 'not set');
+}
+async function calCapture(point) {
+  const sc = CAL[calScale];
+  const n = Math.round(Number($('cMeas').value));
+  if (!(n > 0 && n <= sc.max)) { calMsg = 'Enter a reading from 1 to ' + sc.max + ' ' + sc.unit + '.'; calSync(); return; }
+  if (!calCanCapture()) { calMsg = 'Connect the unit first; for a voltage scale, stop charging.'; calSync(); return; }
+  calBusy = true; calMsg = ''; calSync();
+  try {
+    const res = await command(CMD.CAL_POINT, calScale, [point, (n >> 8) & 255, n & 255]);
+    if (res === 0) {
+      if (point === 1) { calPoint = 1; calMsg = 'Point 1 captured. Apply the second reading, then capture point 2.'; }
+      else { calPoint = 0; calMsg = 'Saved: the gain and offset are applied now.'; }
+    } else {
+      calPoint = 0;
+      calMsg = point === 1 ? 'Point 1 refused: the ADC is open or saturated.' :
+        'Point 2 refused: check the two readings are far enough apart and the input is stable.';
+    }
+  } catch (e) { calPoint = 0; calMsg = 'Calibration failed: ' + e.message + '.'; }
+  calBusy = false; calSync();
+}
+$('bCal1').onclick = () => calCapture(1);
+$('bCal2').onclick = () => calCapture(2);
+$('bCalReset').onclick = async () => {
+  if (!confirm('Reset every calibration trim and the efficiency estimate to nominal?')) return;
+  if (!calReady() || p1.run) { calMsg = 'Stop charging and connect the unit first.'; calSync(); return; }
+  calBusy = true; calMsg = ''; calSync();
+  try {
+    const res = await command(CMD.CAL_RESET);
+    calPoint = 0;
+    calMsg = res === 0 ? 'All trims reset to nominal.' : 'Reset refused: stop charging first.';
+  } catch (e) { calMsg = 'Reset failed: ' + e.message + '.'; }
+  calBusy = false; calSync();
+};
+
 /* ---- display, 10 times a second ---- */
 function spark(c, data) {
   const w = c.clientWidth, h = c.clientHeight, dpr = devicePixelRatio || 1;
@@ -863,6 +953,7 @@ function render() {
   $('banner').innerHTML = warn.map(w => '<div>' + w + '</div>').join('');
 
   if (kind === 'fw') $('bFlash').disabled = busy || !fw || !connected || !!(p1 && p1.run);
+  calSync();
   if (inDev()) renderDev(); else renderMonitor();
 }
 

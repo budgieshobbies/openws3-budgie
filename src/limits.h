@@ -6,7 +6,7 @@
  *   voltage floor  P_v is stored: it shrinks while the input voltage is below the floor (a weak source recovers when it is loaded
  *                  less) and grows back slowly once the input is 0.1 V above the floor.  With vcut set the floor does not
  *                  regulate: the run is stopped instead (the caller shows why) after a second below it.
- *   P = the smaller of the two; the port current budget follows from it: P x 90 % / rail voltage
+ *   P = the smaller of the two; the port current budget follows from it: P x efficiency / rail voltage
  * The ports may only grow into the budget, never past it.  Every pass (the gate):
  *   - a port that wants more current (below its setting, duty not at the top) may raise its duty, by at most one count, only while
  *     the measured port currents leave room for that count under the budget (LIM_ROOM); the room goes to the ports in priority order
@@ -17,12 +17,13 @@
  *   LM_EQUAL     the port with the lowest current first: the currents even out (a port that wants less leaves the rest)
  *   LM_BY_CH     port 1 first, the highest port number is cut first
  *   LM_BY_VHIGH  the cell with the highest voltage first
- * Input current is estimated, not measured: rail voltage x the sum of the measured port currents / (90 % x input voltage).
+ * Input current is estimated, not measured: rail voltage x the sum of the measured port currents / (efficiency x input voltage).
  */
 #ifndef LIMITS_H
 #define LIMITS_H
 #include "compat.h"
 #include "chg.h"
+#include "calib.h"
 
 enum { LM_EQUAL = 0, LM_BY_CH, LM_BY_VHIGH, LM_NMODES };
 enum { LT_NONE = 0, LT_VOLTAGE };
@@ -47,6 +48,7 @@ typedef struct {
     uint8_t vmin;               /* minimum input voltage, 0.05 V units, 0 = off */
     uint8_t vcut;               /* 1: below the floor stop the run; 0: limit the current smoothly */
     uint8_t mode;               /* LM_*: how the budget is shared */
+    uint8_t eff;                /* converter efficiency, percent: CAL_EFF_* (0 / invalid -> CAL_EFF_DEFAULT) */
 } lim_cfg_t;
 
 typedef struct {

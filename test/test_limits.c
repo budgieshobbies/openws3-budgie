@@ -78,6 +78,17 @@ static void t_est(void)
     CHECK(out.budget == LIM_P_BIG);
 }
 
+static void t_eff(void)
+{
+    setup(3, 91);
+    cfg.eff = 100;                                /* 3 x 1.33 A at 4.2 V from 12 V at 100 %: 1.40 A */
+    run(10000);
+    CHECK(abs((int)out.est_ma - 1405) < 40);
+    cfg.eff = 0;                                  /* invalid: the 90 % default */
+    run(10000);
+    CHECK(abs((int)out.est_ma - 1561) < 40);
+}
+
 static void t_equal(void)
 {
     uint8_t k;
@@ -282,6 +293,6 @@ static void t_both_and_steps(void)
 
 int main(void)
 {
-    t_est(); t_equal(); t_equal_few(); t_follows_input(); t_by_channel(); t_wait_in_line(); t_by_voltage(); t_hotplug(); t_cut(); t_taper(); t_vmin(); t_vmin_recover(); t_both_and_steps();
+    t_est(); t_eff(); t_equal(); t_equal_few(); t_follows_input(); t_by_channel(); t_wait_in_line(); t_by_voltage(); t_hotplug(); t_cut(); t_taper(); t_vmin(); t_vmin_recover(); t_both_and_steps();
     return check_report("limits");
 }

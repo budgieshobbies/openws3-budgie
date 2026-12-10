@@ -118,6 +118,19 @@ void lcd_fill(uint8_t x, uint8_t y, uint8_t w, uint8_t h, uint16_t color)
     CS = 1;
 }
 
+void lcd_image(uint8_t x, uint8_t y, uint8_t w, uint8_t h, const CODE uint8_t *pix, const CODE uint16_t *pal, uint16_t bg) REENT
+{
+    uint16_t n = (uint16_t)w * h;
+    window(x, y, w, h);
+    while (n--) {
+        uint8_t i = *pix++;
+        uint16_t c = i ? pal[i] : bg;
+        tx((uint8_t)(c >> 8));
+        tx((uint8_t)c);
+    }
+    CS = 1;
+}
+
 /* the small letters, a column per byte, bit 0 = the top of five rows: M, A, H */
 static const CODE uint8_t SMALL[9] = { 0x1F, 0x06, 0x1F,  0x1E, 0x05, 0x1E,  0x1F, 0x04, 0x1F };
 

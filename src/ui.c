@@ -9,6 +9,7 @@
 #include "portset.h"
 #include "version.h"
 #include "version_build.h"
+#include "budgie_img.h"
 
 #define NELEM (3 + NPORTS * 3)           /* 3 header boxes, then per port: voltage, status text, dot */
 #define NBOX  (3 + NPORTS)               /* the 3 header boxes, then the port cells */
@@ -51,7 +52,7 @@ static void draw_span(uint8_t x, uint8_t y, uint8_t sx, uint8_t sy, const char *
 }
 
 /* centre `text` on the 160 px wide screen at scale sx,sy */
-static void centered(uint8_t y, const char *text, uint8_t sx, uint8_t sy, uint16_t fg, uint16_t bg)
+static void centered(uint8_t y, const char *text, uint8_t sx, uint8_t sy, uint16_t fg, uint16_t bg) REENT
 {
     uint8_t w = (uint8_t)(slen(text) * 6 * sx);
     lcd_text(w >= LCD_PX_W ? 0 : (uint8_t)((LCD_PX_W - w) / 2), y, text, sx, sy, fg, bg);
@@ -65,14 +66,33 @@ static void centered(uint8_t y, const char *text, uint8_t sx, uint8_t sy, uint16
 #define FW_STAGE ""
 #endif
 
+#define SPLASH_X 66
+#define SPLASH_W (LCD_PX_W - SPLASH_X)
+
+static void splash_text(uint8_t y, const char *s, uint8_t sx, uint8_t sy, uint16_t fg) REENT
+{
+    uint8_t w = (uint8_t)(slen(s) * 6 * sx);
+    lcd_text(w >= SPLASH_W ? SPLASH_X : (uint8_t)(SPLASH_X + (SPLASH_W - w) / 2), y, s, sx, sy, fg, th(R_BG));
+}
+
 void ui_splash(void)
 {
     lcd_fill(0, 0, LCD_PX_W, LCD_PX_H, th(R_BG));
-    lcd_fill(0, 14, LCD_PX_W, 3, th(R_BAD));
-    lcd_fill(0, 63, LCD_PX_W, 3, th(R_BAD));
-    centered(24, "OPENWS3", 2, 2, th(R_TEXT), th(R_BG));
-    centered(44, "OPEN FW FOR WHOOPSTOR V3", 1, 1, th(R_INFO), th(R_BG));
-    centered(54, "V" STR(FW_MAJOR) "." STR(FW_MINOR) FW_STAGE " " FW_BUILD_STR, 1, 1, th(R_DIM), th(R_BG));
+    lcd_image(2, 5, BUDGIE_W, BUDGIE_H, budgie_img, budgie_pal, th(R_BG));
+    lcd_fill(SPLASH_X, 4, SPLASH_W, 2, th(R_INFO));
+    lcd_fill(SPLASH_X, 73, SPLASH_W, 2, th(R_WARN));
+    splash_text(13, "BUDGIE", 2, 2, th(R_VOLT));
+    splash_text(33, "OPENWS3", 1, 1, th(R_INFO));
+    splash_text(43, "BUDGIE EDITION", 1, 1, th(R_INFO));
+    splash_text(54, "V" STR(FW_MAJOR) "." STR(FW_MINOR) FW_STAGE, 1, 1, th(R_DIM));
+    splash_text(64, FW_BUILD_STR, 1, 1, th(R_DIM));
+}
+
+void ui_budgie(void)
+{
+    lcd_fill(0, 0, LCD_PX_W, LCD_PX_H, th(R_BG));
+    lcd_image(50, 2, BUDGIE_W, BUDGIE_H, budgie_img, budgie_pal, th(R_BG));
+    centered(72, "PRESS ANY KEY", 1, 1, th(R_DIM), th(R_BG));
 }
 
 static char XD mbig[8];                              /* the big line of the message on the screen, and its colour */

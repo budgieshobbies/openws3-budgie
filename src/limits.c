@@ -5,7 +5,6 @@
 #define TRIP_UPDATES   10       /* cut mode: below the floor for this many updates (~1 s) before the run is stopped */
 #define VIN_HYST_MV    100      /* the voltage budget grows again above the floor plus this: small enough for a 5 V supply that is
                                    only a little above a 4.9 V floor when unloaded */
-#define EFF_PCT        90       /* assumed converter efficiency */
 #define P_MARGIN       10       /* 1 W: where the voltage budget starts shrinking from, above what is really drawn */
 #define DRAWS          2        /* iu: a port drawing more than this can be brought down (the sense offset reads about this) */
 
@@ -71,15 +70,17 @@ static void gate(void)
     }
 }
 
-static uint8_t  XD p_k, p_s;
+static uint8_t  XD p_k, p_s, p_eff;
 static uint16_t XD p_P;
 static uint32_t XD p_sum_ma, p_est, p_vin_mv, p_rail_mv, p_pin, p_t;
 
 static void budget(void)
 {
+    p_eff = lim_cfg.eff;
+    if (p_eff < CAL_EFF_MIN || p_eff > CAL_EFF_MAX) p_eff = CAL_EFF_DEFAULT;
     p_sum_ma = 0; p_est = 0; p_vin_mv = cal_vin_mv(lim_in.vin); p_rail_mv = cal_port_mv(lim_in.rail);
     for (p_k = 0; p_k < NPORTS; p_k++) if (lim_in.charging[p_k]) p_sum_ma += cal_port_ma(lim_in.i[p_k]);
-    if (p_vin_mv) p_est = p_rail_mv * p_sum_ma * 100u / ((uint32_t)EFF_PCT * p_vin_mv);       /* input current, mA */
+    if (p_vin_mv) p_est = p_rail_mv * p_sum_ma * 100u / ((uint32_t)p_eff * p_vin_mv);       /* input current, mA */
     if (p_est > 65535u) p_est = 65535u;
     lim_out.est_ma = (uint16_t)p_est;
 
@@ -110,8 +111,8 @@ static void budget(void)
 
     lim_out.budget = p_P;
     if (p_P >= LIM_P_BIG || !p_rail_mv) { lim_out.bcnt = 0; return; }     /* no limit active */
-    /* power budget -> port current budget: P x 90 % / rail voltage, in iu (14.65 mA) */
-    p_t = (uint32_t)p_P * (EFF_PCT * 1000UL) / p_rail_mv;                              /* mA */
+    /* power budget -> port current budget: P x efficiency / rail voltage, in iu (14.65 mA) */
+    p_t = (uint32_t)p_P * (p_eff * 1000UL) / p_rail_mv;                                 /* mA */
     p_t = cal_ma_to_port(p_t > 60000u ? 60000u : (uint16_t)p_t);
     lim_out.bcnt = p_t > 1000u ? 1000u : p_t ? (uint16_t)p_t : 1;            /* at least 1: 0 means no limit */
 }

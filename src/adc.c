@@ -1,6 +1,8 @@
 #include "adc.h"
 #include "hal.h"
 #include "ports.h"
+#include "cfg.h"
+#include "calib.h"
 
 #define SLOW_EVERY 8
 #define BG_NOM     1071       /* bandgap count at the VCC the input scale (cal.h) was made at */
@@ -11,12 +13,18 @@ static uint16_t XD gain;                        /* 4096 * BG_NOM / bandgap (no i
 static uint32_t XD tmp;                         /* the 32-bit products of adc_now and conv: external RAM, not direct */
 static uint8_t  XD slow_div;
 
-uint16_t adc_now(uint8_t ch)
+uint16_t adc_base(uint8_t ch)
 {
     ch &= 0x0F;
     if (ch != ADC_VIN) return raw[ch];               /* only the input voltage is corrected (adc.h) */
     tmp = (uint32_t)raw[ch] * gain + 2048;
     return (uint16_t)(tmp >> 12);
+}
+
+uint16_t adc_now(uint8_t ch)
+{
+    ch &= 0x0F;
+    return calib_apply(&settings.cal, ch, adc_base(ch));
 }
 
 /* the mean of 2^sh samples (12-bit values: the sums fit 16 bits), and a first-order filter on the reading made from it */
