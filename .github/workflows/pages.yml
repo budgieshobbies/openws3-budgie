@@ -1,8 +1,8 @@
-# Publishes build/openws3.html (the web tool with the firmware inside) as the site root, whenever the beta branch moves.
+# Publishes build/openws3.html (the web tool with the firmware inside) as the site root, whenever the budgie-edition branch moves.
 name: Pages
 on:
   push:
-    branches: [beta]
+    branches: [budgie-edition]
   workflow_dispatch:
 permissions: { contents: read, pages: write, id-token: write }
 concurrency: { group: pages, cancel-in-progress: true }
