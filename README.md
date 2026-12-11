@@ -1,4 +1,4 @@
-# OpenWS3 Budgie Edition — open firmware for the WhoopStor V3
+# OpenWS3 Budgie Edition: open firmware for the WhoopStor V3
 
 <a href="https://discord.gg/n95aNxqCM"><img src="docs/discord-banner.svg" alt="Join the OpenWS3 Discord: questions, problems, news" width="880"></a>
 
@@ -155,7 +155,7 @@ While charging the values are shown but cannot be changed (`LOCKED`). Button 1 o
 ## Layout
 
 ```
-src/board.h        pins, ADC channels, PWM — single source of truth
+src/board.h        pins, ADC channels, PWM - single source of truth
 src/hal.c          the only code that touches registers          src/lcd.c   ST7735S driver (asm byte shifter)
 src/chg.c          per-port charge state machine (pure)           src/sup.c   rail / input / VCC supervision (pure)
 src/limits.c       input current / voltage limits (pure)          src/menu.c  settings menu (pure), rowbuf.c text rows

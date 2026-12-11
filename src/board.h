@@ -1,5 +1,5 @@
 /*
- * WhoopStor V3 board — single source of truth for pins, channels and constants.
+ * WhoopStor V3 board - single source of truth for pins, channels and constants.
  *
  * Port index 0..5 = physical ports 1..6.
  * Keep the table macros on one line each (other tools parse them with a regex).

@@ -1,5 +1,5 @@
 /*
- * Hardware layer — the ONLY code that touches SFRs/XFRs.  Port numbers are 0..5 = physical ports 1..6.
+ * Hardware layer - the ONLY code that touches SFRs/XFRs.  Port numbers are 0..5 = physical ports 1..6.
  * Everything defaults to the safe state: all enables low, all PWM 0, rail actuator 0.
  */
 #ifndef HAL_H
