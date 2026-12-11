@@ -6,7 +6,7 @@ Open firmware for the WhoopStor V3, a six-port LiPo charger / storage unit built
 Six independent charge ports, four target voltages (4.20 V, 4.35 V, 3.80 V storage, 3.85 V storage), CC/CV charging with termination,
 storage-voltage bleed, input / rail / VCC supervision, a colour LCD UI with a settings menu, **input current and input voltage limits**
 (so it can run from a PC USB port or a weak supply), a USB monitor and button-less flashing. This Budgie Edition ships the wild-type
-dark budgie colour theme by default, a budgie splash, a BUDGIE BIRD screen and on-device calibration: a guided two-point trim for each
+dark budgie colour theme by default, a budgie splash, a on-device calibration: a guided two-point trim for each
 port voltage, a quick one-point input-voltage trim, and the full advanced two-point editor; the original themes remain in the PREFERENCES menu.
 
 > **Status: early.** It runs on a real unit (display, buttons, menu, USB monitor, limits, charging) and testing is still ongoing.
