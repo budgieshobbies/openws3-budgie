@@ -53,14 +53,21 @@ void lcd_text(uint8_t x, uint8_t y, const char *s, uint8_t sx, uint8_t sy, uint1
     }
 }
 
-void lcd_image(uint8_t x, uint8_t y, uint8_t w, uint8_t h, const CODE uint8_t *pix, const CODE uint16_t *pal, uint16_t bg)
+void lcd_image(uint8_t x, uint8_t y, uint8_t w, uint8_t h, const CODE uint8_t *rle, const CODE uint16_t *pal, uint16_t bg)
 {
-    unsigned i, j;
-    for (j = 0; j < h && y + j < LCD_PX_H; j++)
-        for (i = 0; i < w && x + i < LCD_PX_W; i++) {
-            uint8_t v = pix[(uint32_t)j * w + i];
-            fb[y + j][x + i] = v ? pal[v] : bg;
+    unsigned k = 0, n = (unsigned)w * h;
+    while (k < n) {
+        uint8_t b = *rle++;
+        unsigned run;
+        if (b & 0x80) { run = b & 0x7F; b = *rle++; }
+        else run = 1;
+        if (run > n - k) run = n - k;
+        while (run--) {
+            if (y + k / w < LCD_PX_H && x + k % w < LCD_PX_W)
+                fb[y + k / w][x + k % w] = b ? pal[b] : bg;
+            k++;
         }
+    }
 }
 
 static const char *outdir;

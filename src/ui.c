@@ -78,7 +78,7 @@ static void splash_text(uint8_t y, const char *s, uint8_t sx, uint8_t sy, uint16
 void ui_splash(void)
 {
     lcd_fill(0, 0, LCD_PX_W, LCD_PX_H, th(R_BG));
-    lcd_image(2, 5, BUDGIE_W, BUDGIE_H, budgie_img, budgie_pal, th(R_BG));
+    lcd_image(2, 5, BUDGIE_W, BUDGIE_H, budgie_rle, budgie_pal, th(R_BG));
     lcd_fill(SPLASH_X, 4, SPLASH_W, 2, th(R_INFO));
     lcd_fill(SPLASH_X, 73, SPLASH_W, 2, th(R_WARN));
     splash_text(13, "BUDGIE", 2, 2, th(R_VOLT));
@@ -91,7 +91,7 @@ void ui_splash(void)
 void ui_budgie(void)
 {
     lcd_fill(0, 0, LCD_PX_W, LCD_PX_H, th(R_BG));
-    lcd_image(50, 2, BUDGIE_W, BUDGIE_H, budgie_img, budgie_pal, th(R_BG));
+    lcd_image(50, 2, BUDGIE_W, BUDGIE_H, budgie_rle, budgie_pal, th(R_BG));
     centered(72, "PRESS ANY KEY", 1, 1, th(R_DIM), th(R_BG));
 }
 

@@ -36,6 +36,19 @@ def main():
 
     idx = [0 if amask[i] < ALPHA else pixels[i] + 1 for i in range(W * H)]
 
+    rle = []
+    p = 0
+    while p < len(idx):
+        q = p
+        while q < len(idx) and idx[q] == idx[p] and q - p < 127:
+            q += 1
+        if q - p >= 3:
+            rle.append(0x80 | (q - p))
+            rle.append(idx[p])
+        else:
+            rle.extend([idx[p]] * (q - p))
+        p = q
+
     lines = [
         "#ifndef BUDGIE_IMG_H",
         "#define BUDGIE_IMG_H",
@@ -48,12 +61,12 @@ def main():
     ]
     for i in range(0, 64, 8):
         lines.append("    " + ", ".join("0x%04X" % v for v in pal[i:i + 8]) + ",")
-    lines += ["};", "", "static const CODE uint8_t budgie_img[%d] = {" % (W * H)]
-    for i in range(0, len(idx), 20):
-        lines.append("    " + ", ".join("%d" % v for v in idx[i:i + 20]) + ",")
+    lines += ["};", "", "static const CODE uint8_t budgie_rle[%d] = {" % len(rle)]
+    for p in range(0, len(rle), 20):
+        lines.append("    " + ", ".join("%d" % v for v in rle[p:p + 20]) + ",")
     lines += ["};", "", "#endif", ""]
     dst.write_text("\n".join(lines), encoding="ascii")
-    print("%s: %dx%d, %d colors, %d bytes" % (dst, W, H, COLORS, len(idx)))
+    print("%s: %dx%d, %d colors, %d pixels -> %d RLE bytes" % (dst, W, H, COLORS, len(idx), len(rle)))
 
 
 if __name__ == "__main__":

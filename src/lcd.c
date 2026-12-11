@@ -118,15 +118,21 @@ void lcd_fill(uint8_t x, uint8_t y, uint8_t w, uint8_t h, uint16_t color)
     CS = 1;
 }
 
-void lcd_image(uint8_t x, uint8_t y, uint8_t w, uint8_t h, const CODE uint8_t *pix, const CODE uint16_t *pal, uint16_t bg) REENT
+void lcd_image(uint8_t x, uint8_t y, uint8_t w, uint8_t h, const CODE uint8_t *rle, const CODE uint16_t *pal, uint16_t bg) REENT
 {
     uint16_t n = (uint16_t)w * h;
     window(x, y, w, h);
-    while (n--) {
-        uint8_t i = *pix++;
-        uint16_t c = i ? pal[i] : bg;
-        tx((uint8_t)(c >> 8));
-        tx((uint8_t)c);
+    while (n) {
+        uint8_t b = *rle++, run;
+        if (b & 0x80) { run = b & 0x7F; b = *rle++; }
+        else run = 1;
+        if ((uint16_t)run > n) run = (uint8_t)n;
+        n -= run;
+        while (run--) {
+            uint16_t c = b ? pal[b] : bg;
+            tx((uint8_t)(c >> 8));
+            tx((uint8_t)c);
+        }
     }
     CS = 1;
 }
