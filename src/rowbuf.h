@@ -1,9 +1,11 @@
-/* A tiny writer for fixed-width text rows (debug screens, menu).  One row is built at a time into a caller-supplied buffer. */
+/* A tiny writer for fixed-width text rows (menu, calibration, the screens of a condition).  One row is built at a time into a
+   caller-supplied buffer. */
 #ifndef ROWBUF_H
 #define ROWBUF_H
 #include "compat.h"
 
 #define ROW_COLS 26                              /* characters per row: 26 x 6 px fills the 160 px panel */
+#define TEXT_ROWS 10                             /* rows on a text screen: the panel is 80 px high */
 
 void    rb_begin(char XD *buf);                  /* start a row at buf (ROW_COLS + 1 bytes) */
 void    rb_ch(char c);

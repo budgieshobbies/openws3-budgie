@@ -31,19 +31,19 @@ static void cancel(void) { menu_event(BACK); }
 static int has(const char *row, const char *s) { return strstr(row, s) != 0; }
 /* from a fresh menu: open category `c` and put the cursor on its item `i` */
 static void go(int c, int i) { down(c); menu_event(OK); down(i); }
-enum { C_CHARGE, C_LIMITS, C_PREFS, C_CAL, C_DIAG };
+enum { C_CHARGE, C_LIMITS, C_PREFS, C_CAL };
 
 static void t_nav(void)
 {
     fresh(0);
-    CHECK(has(menu_text(0), "MENU") && has(menu_text(0), "1/5") && has(menu_text(0), "HOLD:SAVE"));
-    CHECK(has(menu_text(1), "CHARGING") && has(menu_text(2), "LIMITS") && has(menu_text(3), "PREFERENCES") && has(menu_text(4), "CALIBRATION") && has(menu_text(5), "DIAGNOSTICS"));
-    CHECK(menu_text(1)[0] == '>' && menu_text(2)[0] == ' ' && menu_text(6)[0] == ' ');
+    CHECK(has(menu_text(0), "MENU") && has(menu_text(0), "1/4") && has(menu_text(0), "HOLD:SAVE"));
+    CHECK(has(menu_text(1), "CHARGING") && has(menu_text(2), "LIMITS") && has(menu_text(3), "PREFERENCES") && has(menu_text(4), "CALIBRATION"));
+    CHECK(menu_text(1)[0] == '>' && menu_text(2)[0] == ' ' && menu_text(5)[0] == ' ');
     menu_event(LEFT_SHORT);                                   /* up from the first category: wraps to the last */
-    CHECK(has(menu_text(0), "5/5") && menu_text(5)[0] == '>');
-    menu_event(RIGHT_SHORT); CHECK(has(menu_text(0), "1/5")); /* down from the last: back to the first */
-    menu_event(EV_B2_REP); CHECK(has(menu_text(0), "2/5"));   /* a repeat moves like a tap */
-    menu_event(EV_B1_REP); CHECK(has(menu_text(0), "1/5"));
+    CHECK(has(menu_text(0), "4/4") && menu_text(4)[0] == '>');
+    menu_event(RIGHT_SHORT); CHECK(has(menu_text(0), "1/4")); /* down from the last: back to the first */
+    menu_event(EV_B2_REP); CHECK(has(menu_text(0), "2/4"));   /* a repeat moves like a tap */
+    menu_event(EV_B1_REP); CHECK(has(menu_text(0), "1/4"));
 
     fresh(0);
     CHECK(menu_event(OK) == MA_CHANGED);                      /* open CHARGING */
@@ -51,7 +51,7 @@ static void t_nav(void)
     CHECK(has(menu_text(1), "VOLTAGE") && has(menu_text(2), "CURRENT") && menu_text(3)[0] == 0x20 && !has(menu_text(3), "M"));
     menu_event(LEFT_SHORT); CHECK(has(menu_text(0), "2/2"));  /* wraps inside the category too */
     CHECK(menu_event(BACK) == MA_CHANGED);                    /* back to the categories, the cursor on CHARGING */
-    CHECK(has(menu_text(0), "MENU") && has(menu_text(0), "1/5") && menu_text(1)[0] == '>');
+    CHECK(has(menu_text(0), "MENU") && has(menu_text(0), "1/4") && menu_text(1)[0] == '>');
     CHECK(menu_event(BACK) == MA_EXIT);                       /* BACK at the top closes the menu */
 
     fresh(0); go(C_LIMITS, 0);
@@ -71,10 +71,10 @@ static void t_nav(void)
     CHECK(menu_event(OK) == MA_CAL_ADV);
     fresh(0); go(C_CAL, 3);
     CHECK(menu_event(OK) == MA_CAL_RESET);
-    fresh(0); down(C_DIAG);
-    CHECK(menu_event(OK) == MA_DIAG);
-    fresh(0); down(C_DIAG); menu_event(OK); menu_event(BACK);
-    CHECK(menu_event(BACK) == MA_EXIT);
+    fresh(0); down(C_CAL);                                    /* the last category: BACK from inside it */
+    CHECK(menu_event(OK) == MA_CHANGED);
+    CHECK(menu_event(BACK) == MA_CHANGED);                    /* back to the categories */
+    CHECK(menu_event(BACK) == MA_EXIT);                       /* then out of the menu */
 }
 
 static void t_edit(void)

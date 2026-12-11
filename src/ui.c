@@ -5,8 +5,8 @@
 #include "cal.h"
 #include "fmt.h"
 #include "chg.h"
-#include "dbgscr.h"
 #include "portset.h"
+#include "rowbuf.h"
 #include "version.h"
 #include "version_build.h"
 #include "budgie_img.h"
@@ -305,20 +305,20 @@ static void element(const ui_state_t *s, uint8_t e) REENT
     }
 }
 
-static char XD dbg_shown[DBG_ROWS][DBG_COLS + 1];
-static uint16_t XD dbg_col[DBG_ROWS];
+static char XD text_shown[TEXT_ROWS][ROW_COLS + 1];
+static uint16_t XD text_col[TEXT_ROWS];
 
 void ui_text_enter(void)
 {
     uint8_t r;
     lcd_fill(0, 0, LCD_PX_W, LCD_PX_H, th(R_BG));
-    for (r = 0; r < DBG_ROWS; r++) dbg_shown[r][0] = 0;
+    for (r = 0; r < TEXT_ROWS; r++) text_shown[r][0] = 0;
 }
 
 void ui_text_row(uint8_t row, const char *text, uint16_t color)
 {
-    if (row >= DBG_ROWS) return;
-    show(dbg_shown[row], &dbg_col[row], DBG_COLS, 0, (uint8_t)(row * 8), 1, 1, color, th(R_BG), text);
+    if (row >= TEXT_ROWS) return;
+    show(text_shown[row], &text_col[row], ROW_COLS, 0, (uint8_t)(row * 8), 1, 1, color, th(R_BG), text);
 }
 
 /* Every REFRESH_EVERY-th step the element is redrawn even if it did not change: a glitch that corrupted a few pixels would

@@ -21,6 +21,10 @@ uint16_t cal_ma_to_port(uint16_t ma);              /* inverse, rounded down */
  * (raw+1)*4/61 in 0.1 V; i.e. ~26.9 V full scale.  Needs a bench sweep. */
 uint16_t cal_vin_mv(uint16_t raw);
 
+/* VCC in mV from a bandgap count: the internal reference is nominally 1.19 V and the ADC is referenced to VCC.
+ * [UNVERIFIED] the reference differs from chip to chip by a percent or so. */
+uint16_t cal_vcc_mv(uint16_t bandgap);
+
 /* Current setting in iu: nominally 0.1 A = 7 iu (really 7/68.25 = 0.1026 A), range 21..91. */
 #define CUR_UNITS_PER_100MA  7
 #define CUR_MIN              21

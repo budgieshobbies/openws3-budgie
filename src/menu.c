@@ -6,18 +6,18 @@
 #include "theme.h"
 #include "cfg.h"
 
-/* items are numbered category by category; CAT_FIRST[c] .. CAT_FIRST[c + 1] - 1 belong to category c (diagnostics is an action, no items) */
+/* items are numbered category by category; CAT_FIRST[c] .. CAT_FIRST[c + 1] - 1 belong to category c */
 enum { IT_VOLT, IT_CURRENT, IT_ILIM, IT_VMIN, IT_VCUT, IT_LMODE, IT_SOUND, IT_THEME, IT_USBOFF, IT_BUDGIE,
        IT_CAL_PORT, IT_CAL_INPUT, IT_CAL_ADV, IT_CAL_RESET, NITEMS };
-enum { CAT_CHARGE, CAT_LIMITS, CAT_PREFS, CAT_CAL, CAT_DIAG, NCATS };
-static const uint8_t CAT_FIRST[NCATS + 1] = { IT_VOLT, IT_ILIM, IT_SOUND, IT_CAL_PORT, NITEMS, NITEMS };
+enum { CAT_CHARGE, CAT_LIMITS, CAT_PREFS, CAT_CAL, NCATS };
+static const uint8_t CAT_FIRST[NCATS + 1] = { IT_VOLT, IT_ILIM, IT_SOUND, IT_CAL_PORT, NITEMS };
 
 static uint8_t XD level, cat, cursor, editing, backup, running;      /* level 0: the categories (cursor = category), 1: one category's items */
 static uint8_t XD action_dummy;
 static char XD rowtxt[ROW_COLS + 1];
 static char XD tmp[12];
 
-static const char *const CAT_LABEL[NCATS] = { "CHARGING", "LIMITS", "PREFERENCES", "CALIBRATION", "DIAGNOSTICS" };
+static const char *const CAT_LABEL[NCATS] = { "CHARGING", "LIMITS", "PREFERENCES", "CALIBRATION" };
 static const char *const LABEL[NITEMS] = { "VOLTAGE", "CURRENT", "MAX IN AMPS", "MIN IN VOLTS", "BELOW MIN", "REGULATION", "SOUND", "THEME", "DISABLE USB POWER", "BUDGIE BIRD", "PORT VOLTAGE", "INPUT VOLTAGE", "ADVANCED", "RESET ALL" };
 
 /* the setting each item edits, and the largest value of the plain choices (the current and the two limits step by their own rules) */
@@ -66,7 +66,6 @@ uint8_t menu_event(uint8_t ev)
     }
     if (ev == EV_OK) {
         if (!level) {
-            if (cursor == CAT_DIAG) return MA_DIAG;
             cat = cursor; level = 1; cursor = 0;
             return MA_CHANGED;
         }

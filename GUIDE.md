@@ -187,7 +187,6 @@ While you edit, the item is marked orange and the bottom row changes to `< -`, `
 | | INPUT VOLTAGE | quick one-point trim for the input-voltage reading; keeps the gain and adjusts only the offset |
 | | ADVANCED | the full two-point editor for any scale, and the rail target between its two points |
 | | RESET ALL | restores every calibration trim and the efficiency estimate to nominal |
-| **DIAGNOSTICS** | | the technical pages, see below |
 
 | CHARGING | LIMITS | PREFERENCES |
 |---|---|---|
@@ -203,11 +202,12 @@ While a run is going, **OK** on VOLTAGE or CURRENT does nothing and the bottom r
 
 ### Diagnostics
 
-DIAGNOSTICS opens six pages of raw readings for troubleshooting: power, port voltages, port currents, status, raw ADC values and the limits.
-**B2** is the next page, **B1** the previous one, and **BACK** returns to the menu. You do not need them for normal use.
-The limits page (6) is the one worth knowing: it shows the estimated input current, the power budget and which ports are held (`H`) or waiting (`W`).
+The technical readings are on the website rather than on the charger: open `build/openws3.html`, press **Connect** and open
+**Diagnostics**. It shows the six pages the menu used to open: power, port voltages, port currents, status, raw ADC values and the limits.
+You do not need them for normal use. The limits page is the one worth knowing: it shows the estimated input current, the power budget and
+which ports are held (`H`) or waiting (`W`).
 
-<img src="docs/screens/diag_limits.png" width="480">
+Raw port counts and the thermistor are only available in developer mode, which the charger refuses while it is charging.
 
 ## Running from a weak supply: the limits
 
@@ -251,7 +251,7 @@ or the laptop switches it off.
    You can change MIN IN VOLTS while charging, so you can adjust it during a run.
 
 Changes of 0.05 V matter here, so move one step at a time. Below 4.80 V the menu does not go, and under about 4.6 V the charger refuses to run at all.
-MAX IN AMPS is a second way to cap the draw, if you know what your port is rated for. The limits page in DIAGNOSTICS (page 6) shows the estimated
+MAX IN AMPS is a second way to cap the draw, if you know what your port is rated for. The Diagnostics panel in the web tool shows the estimated
 input current and the budget the charger is working to.
 
 **From a LiPo pack:** the charger does not detect the pack or its cell count. Set MIN IN VOLTS to the pack's cut-off voltage (about 3.3 V per

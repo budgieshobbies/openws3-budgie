@@ -1,4 +1,4 @@
-/* Renders what the charger's screen shows, for the user guide: the firmware's own screen code (ui.c, menu.c, portset.c, dbgscr.c)
+/* Renders what the charger's screen shows, for the user guide: the firmware's own screen code (ui.c, menu.c, portset.c)
  * runs on the PC against a pretend panel, and each screen is written as a PPM file.  tools/render_screens.py turns them into PNGs.
  *   build/render_screens OUTDIR */
 #include <stdio.h>
@@ -11,7 +11,6 @@
 #include "calmenu.h"
 #include "portset.h"
 #include "input.h"
-#include "dbgscr.h"
 #include "cfg.h"
 #include "cal.h"
 #include "sup.h"
@@ -228,18 +227,6 @@ static void cal_port_screens(void)
     draw_cal(); save("cal_port_saved");
 }
 
-static void diag_screen(void)
-{
-    uint8_t r;
-    memset(&dbg_view, 0, sizeof dbg_view);
-    lim_cfg.ilim = 0; lim_cfg.vmin = settings.vmin; lim_cfg.vcut = 0; lim_cfg.mode = settings.lmode;
-    lim_out.est_ma = 1230; lim_out.budget = 52; lim_out.bcnt = iu(1500);
-    dbg_view.held[0] = 0; dbg_view.held[1] = 1; dbg_view.held[2] = 2; dbg_view.stop = STOP_NONE;
-    ui_text_enter();
-    for (r = 0; r < DBG_ROWS; r++) ui_text_row(r, dbg_text(6, r), r == 0 ? th(R_INFO) : th(R_TEXT));
-    save("diag_limits");
-}
-
 /* ---- port settings ---- */
 static void ports_screens(void)
 {
@@ -288,7 +275,6 @@ int main(int argc, char **argv)
     menu_screens();
     cal_screens();
     cal_port_screens();
-    diag_screen();
 
     themed("classic", TH_CLASSIC); themed("calm", TH_CALM); themed("amber", TH_AMBER); themed("contrast", TH_CONTRAST);
     themed("budgie", TH_BUDGIE);

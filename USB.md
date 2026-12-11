@@ -31,7 +31,7 @@ sags: reading = count × 1071 / bandgap count, then cal.h. Every other channel i
 | 9 | current setting (iu: 21 = 0.3 A … 91 = 1.3 A, ×7 per 0.1 A) |
 | 10 | firmware release: major in the high nibble, minor in the low (`src/version.h`); 0 on firmware that predates it |
 | 11 | stop reason: 0 none, 1 input low, 2 VCC low, 3 rail, 4 user, 5 minimum input voltage (user setting) |
-| 12 | low nibble: the condition now, as a stop reason (byte 11: 1 input low, 2 VCC low, 3 rail out of range, 5 minimum input voltage; the first three have a screen of their own); high nibble: screen open on the LCD (0 = main, 1..6 = diagnostics page, 11 = calibration, 12 = budgie, 13 = port settings, 14 = developer mode, 15 = menu) |
+| 12 | low nibble: the condition now, as a stop reason (byte 11: 1 input low, 2 VCC low, 3 rail out of range, 5 minimum input voltage; the first three have a screen of their own); high nibble: screen open on the LCD (0 = main, 1..6 reserved and unused, 11 = calibration, 12 = budgie, 13 = port settings, 14 = developer mode, 15 = menu) |
 | 13–15 | last event: sequence (increments), code (1 port done, 2 port fault, 3 stopped), port 0..5 (or the stop reason for code 3) |
 | 16, 17 | last command: its sequence number, result (0 ok, 1 refused, 2 unknown) |
 | 18–23 | port states 1..6: 0 idle, 1 probe, 2 charge, 3 rest, 4 done, 5 bleed, 6 fault, 7 wait (a cell far above the rail: no port charges until it has bled down) |
@@ -89,7 +89,7 @@ Sent instead of page 2 while developer mode is on (byte 12's high nibble = 14). 
 | 58 | bit k: port k+1 cut by the guard (above 4.40 V or 2.8 A); released by asking for duty 0 and switch low on it |
 | 59, 60 | rail setpoint in force, vu |
 
-The screen open on the LCD (menu, port settings or a diagnostics page) is in byte 12's high nibble. Stop reason 5 in byte 11 is the minimum input voltage (user setting).
+The screen open on the LCD (menu, port settings, calibration or developer mode) is in byte 12's high nibble. Stop reason 5 in byte 11 is the minimum input voltage (user setting).
 
 ### Page 4: charge counters
 
@@ -116,7 +116,7 @@ Same header (byte 3 = 4). Zero before the run phase.
 | 8 | bytes 1, 3–18 (below) | developer mode: set the outputs. Must be repeated at least every 0.5 s. Refused outside developer mode or from another session |
 | 9 | – | leave developer mode: everything off, back to the main screen. Holding both buttons on the unit does the same |
 | 10 | port 0..5, value in byte 3 | set one port's value, as in page 2 bytes 36–41 (0 off, 1 auto, else a current step in iu), stored in EEPROM. Refused while running, while that port settings mode on the unit is editing, or if not a valid value |
-| 11 | item in byte 1, value in byte 3 | set a menu item, stored in EEPROM and applied at once: item 0 MAX IN AMPS (0.1 A, 0 = off), 1 MIN IN VOLTS (as page 2 bytes 8–11), 2 BELOW MIN (1 = stop the run), 3 REGULATION (0..2), 4 SOUND (1 = on), 5 THEME (0..4), 6 DISABLE USB POWER (1 = yes). Refused unless the main screen is open (not the menu, a debug page, port settings or developer mode), or if not a value the menu offers |
+| 11 | item in byte 1, value in byte 3 | set a menu item, stored in EEPROM and applied at once: item 0 MAX IN AMPS (0.1 A, 0 = off), 1 MIN IN VOLTS (as page 2 bytes 8–11), 2 BELOW MIN (1 = stop the run), 3 REGULATION (0..2), 4 SOUND (1 = on), 5 THEME (0..4), 6 DISABLE USB POWER (1 = yes). Refused unless the main screen is open (not the menu, port settings or developer mode), or if not a value the menu offers |
 | 12 | scale in byte 1, point in byte 3, value in bytes 4–5 | calibration point: store a DMM reading for one scale (below). Refused in developer mode or after a fatal stop |
 | 13 | – | reset the calibration table to nominal gain/offset and efficiency to 90 %, stored in EEPROM. Refused while running |
 

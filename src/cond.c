@@ -7,7 +7,6 @@
 #include "cfg.h"
 #include "fmt.h"
 #include "sup.h"
-#include "dbgscr.h"
 
 static char XD v1[8], v2[8];                          /* the numbers of the screen, in volts */
 static uint16_t XD t1, t2;                            /* the self-test's last two readings */
@@ -18,7 +17,7 @@ void cond_test_readings(uint16_t first, uint16_t second) { t1 = first; t2 = seco
 static void numbers(uint8_t c)
 {
     switch (c) {
-    case SF_VCC_HIGH: case STOP_VCC: fmt_v2(v1, dbg_vcc_mv(adc_get(ADC_BANDGAP))); break;
+    case SF_VCC_HIGH: case STOP_VCC: fmt_v2(v1, cal_vcc_mv(adc_get(ADC_BANDGAP))); break;
     case STOP_VIN:                   fmt_vin(v1, cal_vin_mv(adc_get(ADC_VIN))); break;
     case SF_RAIL_OVER:               fmt_v2(v1, cal_port_mv(adc_raw(ADC_RAIL))); break;
     case SF_TEST:                    fmt_v2(v1, cal_port_mv(t1)); fmt_v2(v2, cal_port_mv(t2)); break;

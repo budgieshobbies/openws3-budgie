@@ -3,7 +3,8 @@
 #define APP_H
 #include "compat.h"
 
-/* the screens: 0 = main, 1..DBG_PAGES = a diagnostics page, then the modes drawn over the main screen */
+/* the screens: 0 = main, then the modes drawn over the main screen.  1..6 are reserved and unused, so the screen number the
+   telemetry reports (USB.md, page 1 byte 12) does not shift */
 #define SCR_CAL    11     /* on-device calibration (calmenu.h) */
 #define SCR_BUDGIE 12     /* the budgie easter egg (ui.c) */
 #define SCR_PORTS  13     /* the port settings (portset.h) */

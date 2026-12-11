@@ -1,4 +1,4 @@
-# OpenWS3 Budgie Edition: open firmware for the WhoopStor V3 ( IF YOU ARE READING THIS, DO NOT FLASH, THIS CURRENTLY DOES NOT WORK, AND MIGHT BRICK YOUR CHARGER, IF YOU HAVE ALREADY FLASHED, I HAVE NO RESPONSABILITY ON IT)
+# OpenWS3 Budgie Edition: open firmware for the WhoopStor V3
 
 <a href="https://discord.gg/n95aNxqCM"><img src="docs/discord-banner.svg" alt="Join the OpenWS3 Discord: questions, problems, news" width="880"></a>
 
@@ -15,6 +15,25 @@ port voltage, a quick one-point input-voltage trim, and the full advanced two-po
 > See `HARDWARE.md` for what is known about the board and what is still assumed.
 
 **Using the charger?** Read `GUIDE.md`: the buttons, the screens (with pictures), every setting and the defaults.
+
+## What Budgie Edition changes
+
+The stock OpenWS3 menu has a DIAGNOSTICS category with six technical pages. Budgie Edition takes it out of the
+charger, and the change is deliberate:
+
+- those pages cost 4.1 KB of flash, and without them the image fits a unit whose settings area starts at `0xF400`
+  (a 62,464-byte app region). Units with more room fit either way, and a unit in the chip's ISP loader can always
+  be recovered, so fitting is what matters;
+- the charger cannot show them while it is charging, which is exactly when they are interesting.
+
+The same six pages are now a **Diagnostics** panel in the web tool (see below). Nothing else moved: the menu has
+four categories (CHARGING, LIMITS, PREFERENCES, CALIBRATION) and the telemetry reports carry the same screen
+numbers they always did (page 1 byte 12; screens 1 to 6 are reserved and unused, so nothing shifted).
+
+Alongside that, Budgie Edition ships the wild-type dark budgie colour theme by default with a budgie splash and a
+BUDGIE BIRD screen, on-device calibration (a guided two-point trim for each port voltage, a one-point input trim
+and the full advanced editor), an RLE-compressed budgie image, and an installer that refuses to erase a unit when
+the image will not fit it.
 
 ## Build, test, flash
 
@@ -51,7 +70,7 @@ port currents, input, VCC, thermistor, buttons, strap). The firmware keeps guard
 `tools/openws3.html` is the tool for users: open the file in Chrome or Edge (WebHID, no server, no driver) and press Connect. It opens
 in a simple view: start / stop, charge current and target voltage, each port's state, voltage and current with a 10 s plot, and a
 firmware installer for users (a guided "hold the left button while plugging in USB-C" flow for a charger that does not run OpenWS3 yet; a running unit restarts into the loader by itself). Esc stops charging.
-The Advanced view adds the raw inputs, the limiter, setpoints, an event log and developer mode (the manual controls above).
+The Advanced view adds the raw inputs, the limiter, setpoints, an event log, the Diagnostics panel (below) and developer mode (the manual controls above).
 `make` also writes `build/openws3.html`, the same page with `build/fw.bin` inside: that is the one to hand out.
 
 
@@ -59,7 +78,7 @@ The Advanced view adds the raw inputs, the limiter, setpoints, an event log and 
 
 Press **B1 and B2 together** (within about 0.2 s of each other) and release. Holding both for 0.8 s (a beep) closes the menu and saves it.
 
-The menu has five categories; **OK** opens one and **BACK** returns to the list of categories (from there, **BACK** closes the menu and saves).
+The menu has four categories; **OK** opens one and **BACK** returns to the list of categories (from there, **BACK** closes the menu and saves).
 
 | Category | Item | Setting |
 |---|---|---|
@@ -77,14 +96,13 @@ The menu has five categories; **OK** opens one and **BACK** returns to the list 
 | | INPUT VOLTAGE | quick one-point trim of the input-voltage reading; keeps the present gain and adjusts only the offset |
 | | ADVANCED | the full two-point editor for port voltages, rail, input and port currents, plus target adjustment for the rail |
 | | RESET ALL | restores every calibration trim and the efficiency estimate to nominal |
-| DIAGNOSTICS | | the debug pages (below) |
 
 Keys: the two buttons sit under the screen, **left = B1, right = B2**. A tap steps once; holding a button repeats, faster the longer it is held.
 Both buttons together are **OK**, both held for 0.8 s are **BACK**. In a list **B2** moves down and **B1** up (it wraps around, the position is shown as n/m);
 **OK** opens a category or edits the item and **BACK** goes one level up. While editing, **B2** raises the value and **B1** lowers it, **OK** confirms and **BACK** cancels (the old value comes back).
 The bottom row of the screen shows these cues in its corners. Values apply at once and are saved when the menu closes; only changed settings are written.
 
-**The limits.** Both limits work on one power budget, the most the charging ports may draw together (shown on diagnostics page 6). The input
+**The limits.** Both limits work on one power budget, the most the charging ports may draw together (shown on page 6 of the web tool's Diagnostics panel). The input
 current is estimated as rail voltage x the sum of the measured port currents / (efficiency x input voltage). Efficiency is a stored trim,
 90 % by default; per-channel voltage and current readings have their own two-point gain/offset calibration (`fwmon.py cal`, the on-device
 CALIBRATION > ADVANCED screen, or the Advanced calibration panel in the web tool).
@@ -111,18 +129,23 @@ A port in its taper draws less than it is set to, and the others get what it doe
 cell: 6.6 V for 2S, 13.2 V for 4S, 19.8 V for 6S) with BELOW MIN on `STOP RUN`, so charging stops before the pack is
 over-discharged. The unit itself stays on and draws a little; unplug it from the pack when done.
 
-### Diagnostics pages
+### Diagnostics
 
-Opened from the menu. B2 is the next page, B1 the previous page, BACK (both held) goes back to the menu.
+The six technical pages that used to open from the menu are now a **Diagnostics** panel in the web tool: open
+`tools/openws3.html` (or the published copy at <https://budgieshobbies.github.io/openws3-budgie/>), press
+**Connect**, switch to the **Advanced** view and pick a page with the buttons above the list.
 
 | Page | Shows |
 |---|---|
-| 1 power | bandgap count and the VCC it implies, VIN, rail and its PWM, ADC0 (probably a thermistor), fan, strap, stack bytes never used since boot, uptime |
-| 2 port V | raw ADC count and voltage per port |
-| 3 port I | raw ADC count, mA, PWM duty, state, bleed switch |
-| 4 status | run, target voltage, current setting, targets, stop/alarm, strap, USB |
-| 5 ADC raw | all 16 channels |
-| 6 limits | estimated input current, the two limits and their modes, the budget (as power and as total port current), which ports the limits hold (H) or keep waiting (W) |
+| Power | bandgap count and the VCC it implies, VIN, rail and its PWM, ADC0 (probably a thermistor), fan, strap, stack bytes never used since boot, uptime |
+| Port V | voltage per port, and the raw ADC count in developer mode |
+| Port I | current per port, PWM duty, state and bleed switch; raw ADC counts in developer mode |
+| Status | run, target voltage, current setting, targets, stop/alarm, strap, USB |
+| ADC raw | all 16 channels (developer mode only) |
+| Limits | estimated input current, the two limits and their modes, the budget (as power and as total port current), which ports the limits hold (H) or keep waiting (W) |
+
+Raw port counts and the thermistor are only reported in developer mode, and the charger refuses developer mode while
+it is charging, so those readings need charging stopped. Everything else arrives with the ordinary telemetry.
 
 ## Using it
 

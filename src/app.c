@@ -1,6 +1,5 @@
 #include "app.h"
 #include "usb.h"
-#include "dbgscr.h"
 #include "board.h"
 #include "hal.h"
 #include "adc.h"
@@ -50,7 +49,7 @@ static int16_t  XD rail_duty;
 static uint16_t XD bg_ref;                     /* slow baseline of the bandgap count: a jump away from it = a supply glitch */
 static uint8_t  XD lcd_cnt, bg_quiet;
 static uint8_t  XD stack_free, stack_div;     /* the stack's never-used bytes, read about once a second */
-static uint8_t  XD screen, text_row;          /* text_row: the row of the menu / diagnostics drawn next */
+static uint8_t  XD screen, text_row;          /* text_row: the row of the menu drawn next */
 static uint8_t  XD fatal_code, cond;          /* sup.h SF_* latched until the power is cycled; the condition now (SF_* or STOP_*), 0 = none */
 static uint8_t  XD test_ok, test_tries;       /* the rail self-test: passed, failed so far */
 static uint8_t  XD test_wanted, start_wanted; /* a start asked for the self-test / should start when it passes */
@@ -260,7 +259,7 @@ static uint8_t start_run(void)
     return 1;
 }
 
-/* ---- screens: the menu, the diagnostics pages it leads to, developer mode ---- */
+/* ---- screens: the menu, developer mode ---- */
 static void show(uint8_t s)
 {
     screen = s; text_row = 0;
@@ -389,16 +388,13 @@ static void menu_leave(void)
     ui_main_init();
 }
 
-/* the beep and the close for a menu-like mode; MA_DIAG opens the diagnostics (only the menu can) */
-static void mode_result(uint8_t a, void (*open)(void), void (*leave)(void))
+/* the beep and the close for a menu-like mode */
+static void mode_result(uint8_t a, void (*leave)(void))
 {
     if (a == MA_LOCKED) buzz_play(PAT_ERROR);
-    else if (a == MA_DIAG && open) { open(); buzz_play(PAT_KEY); }
     else if (a == MA_EXIT) { leave(); buzz_play(PAT_KEY); }
     else if (a) buzz_play(PAT_KEY);
 }
-
-static void diag_open(void) { show(1); }
 
 static void bud_key(void)
 {
@@ -451,14 +447,14 @@ static void menu_key(uint8_t ev)
     else if (a == MA_CAL_INPUT) cal_open(CALMODE_INPUT);
     else if (a == MA_CAL_ADV) cal_open(CALMODE_ADV);
     else if (a == MA_CAL_RESET) cal_open(CALMODE_RESET);
-    else mode_result(a, diag_open, menu_leave);
+    else mode_result(a, menu_leave);
 }
 
 /* the port settings mode on the main screen: drawn over it, saved when it closes */
 static void ports_enter(void) { portset_open(run); screen = SCR_PORTS; ui_main_init(); }
 static void ports_leave(void) { cfg_save(); screen = 0; ui_main_init(); }
 
-static void ports_key(uint8_t ev) { mode_result(portset_event(ev), 0, ports_leave); }
+static void ports_key(uint8_t ev) { mode_result(portset_event(ev), ports_leave); }
 
 static void handle_buttons(void)
 {
@@ -470,12 +466,6 @@ static void handle_buttons(void)
         if (screen == SCR_CAL) { cal_key(ev); continue; }
         if (screen == SCR_BUDGIE) { bud_key(); continue; }
         if (screen == SCR_PORTS) { ports_key(ev); continue; }
-        if (screen) {                                    /* diagnostics: right = next page, left = previous, BACK = the menu */
-            if (ev == EV_B2) show((uint8_t)(screen % DBG_PAGES + 1));
-            else if (ev == EV_B1) show((uint8_t)(screen == 1 ? DBG_PAGES : screen - 1));
-            else if (ev == EV_BACK) { show(SCR_MENU); buzz_play(PAT_KEY); }
-            continue;
-        }
         if (cond) {                                      /* a condition is on the screen: the menu is the way out (DISABLE USB POWER) */
             if (ev == EV_OK) { menu_enter(); buzz_play(PAT_KEY); }
             continue;
@@ -653,23 +643,8 @@ static void ui_fill(void)
     }
 }
 
-/* what the diagnostics pages show (dbgscr.h) */
-static void dbg_fill(void)
-{
-    uint8_t n;
-    dbg_view.ms = hal_ms();
-    for (n = 0; n < NADC; n++) dbg_view.adc[n] = adc_raw(n);
-    for (n = 0; n < NPORTS; n++) {
-        dbg_view.v[n] = cout.v[n]; dbg_view.i[n] = cout.i[n]; dbg_view.duty[n] = cout.duty[n];
-        dbg_view.state[n] = cout.state[n]; dbg_view.sw[n] = cout.sw[n]; dbg_view.held[n] = cout.held[n];
-    }
-    dbg_view.rail = cin.rail; dbg_view.rail_duty = (uint16_t)rail_duty; dbg_view.vin = sin.vin; dbg_view.bandgap = sin.bandgap;
-    dbg_view.run = run; dbg_view.stop = stop_reason; dbg_view.alarm = alarm_ui;
-    dbg_view.strap = strap; dbg_view.stack = stack_free; dbg_view.rail_hold = rail_hold; dbg_view.fan = sout.fan; dbg_view.usb = usb_configured();
-}
-
-/* One piece of the display per pass (the bus is slow): a row of the menu or of a diagnostics page, the screen of a condition, or one
-   element of the main screen. */
+/* One piece of the display per pass (the bus is slow): a row of the menu, the screen of a condition, or one element of the main
+   screen. */
 static void display_pass(void) REENT
 {
     if (screen == SCR_BUDGIE) return;
@@ -679,11 +654,6 @@ static void display_pass(void) REENT
         t = calmenu_text(text_row);
         ui_text_row(text_row, t, text_row == 0 ? th(R_INFO) : text_row == CALMENU_ROWS - 1 ? th(R_DIM) : th(R_TEXT));
         if (++text_row == CALMENU_ROWS) text_row = 0;
-        cond_forget();
-    } else if (screen && screen != SCR_MENU && screen != SCR_PORTS) {
-        dbg_fill();
-        ui_text_row(text_row, dbg_text(screen, text_row), text_row == 0 ? th(R_INFO) : th(R_TEXT));
-        if (++text_row == DBG_ROWS) text_row = 0;
         cond_forget();
     } else if (screen == SCR_MENU) {
         static const char * XD t;

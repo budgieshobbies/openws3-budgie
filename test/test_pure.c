@@ -7,7 +7,6 @@
 #include "cfg.h"
 #include "theme.h"
 #include "input.h"
-#include "dbgscr.h"
 #include "buzz.h"
 #include "limits.h"
 #include <string.h>
@@ -282,40 +281,10 @@ static void t_buzz(void)
     NEAR(on, 33, 3);
 }
 
-static void t_dbg(void)
+/* VCC in mV from a bandgap count (cal.c): the internal reference is nominally 1.19 V */
+static void t_vcc(void)
 {
-    uint8_t k;
-    memset(&dbg_view, 0, sizeof dbg_view);
-    dbg_view.bandgap = 1073; dbg_view.vin = 768; dbg_view.rail = 3971; dbg_view.rail_duty = 187; dbg_view.adc[0] = 2345;
-    dbg_view.adc[ADC_VIN] = 766; dbg_view.adc[ADC_RAIL] = 3975; dbg_view.adc[4] = 3970; dbg_view.adc[9] = 22;     /* raw counts: P4 is ADC4 / ADC9 */
-    dbg_view.v[3] = 3966; dbg_view.i[3] = 21; dbg_view.duty[3] = 345; dbg_view.state[3] = 2;
-    settings.volt = 1; settings.cur = 21;
-    dbg_view.ms = 123456; dbg_view.fan = 1;
-    CHECK(dbg_vcc_mv(1073) == 4543); CHECK(dbg_vcc_mv(976) == 4994); CHECK(dbg_vcc_mv(1219) == 3999); CHECK(dbg_vcc_mv(0) == 0);
-    CHECK(!strncmp(dbg_text(1, 1), "BANDGAP 1073 counts", 19));
-    CHECK(!strncmp(dbg_text(1, 2), "VCC 4.543V", 10));
-    CHECK(!strncmp(dbg_text(1, 3), "VIN  766  5.042V", 16));                            /* raw count, corrected volts */
-    CHECK(!strncmp(dbg_text(1, 4), "RAIL 3975  4.362V", 17));
-    CHECK(!strncmp(dbg_text(1, 5), "RAIL PWM 187/400", 16));
-    CHECK(!strncmp(dbg_text(1, 6), "ADC0 (THERM) 2345", 17));
-    CHECK(!strncmp(dbg_text(1, 7), "FAN P0.7  ON", 12));
-    CHECK(!strncmp(dbg_text(1, 9), "UPTIME 123 s", 12));
-    CHECK(!strncmp(dbg_text(2, 4), "P4 3970 4.357", 13));
-    CHECK(!strncmp(dbg_text(3, 4), "P4  22  308 D345 CHARGE", 23));
-    CHECK(!strncmp(dbg_text(4, 1), "RUN 0  VOLT 1 4.35V", 19));
-    CHECK(!strncmp(dbg_text(4, 2), "SET 21  300mA", 13));
-    CHECK(!strncmp(dbg_text(4, 6), "PORT STATE 000200", 17));
-    dbg_view.adc[10] = 1234; dbg_view.adc[15] = 1073;
-    CHECK(!strncmp(dbg_text(5, 4), "A9:  22 A10:1234 A11:   0", 25));
-    CHECK(!strncmp(dbg_text(5, 6), "A15:1073", 8));
-    /* every row of every page: exactly DBG_COLS printable characters, NUL terminated */
-    for (k = 0; k < DBG_PAGES * DBG_ROWS; k++) {
-        const char *t = dbg_text((uint8_t)(1 + k / DBG_ROWS), (uint8_t)(k % DBG_ROWS));
-        int n = 0, bad = 0;
-        while (t[n]) { if (t[n] < 32 || t[n] > 126) bad = 1; n++; }
-        CHECK(n == DBG_COLS && !bad);
-    }
-    CHECK(!strncmp(dbg_text(1, 0), "1/6 ", 4) && !strncmp(dbg_text(6, 0), "6/6 ", 4));
+    CHECK(cal_vcc_mv(1073) == 4543); CHECK(cal_vcc_mv(976) == 4994); CHECK(cal_vcc_mv(1219) == 3999); CHECK(cal_vcc_mv(0) == 0);
 }
 
 /* a theme changes colours only: text must be readable on every background it is drawn on, the meaning colours must stay distinct */
@@ -340,6 +309,6 @@ static void t_theme(void)
 
 int main(void)
 {
-    t_cal(); t_clamp(); t_port(); t_rail(); t_fmt(); t_input(); t_cfg(); t_buzz(); t_dbg(); t_theme();
+    t_cal(); t_clamp(); t_port(); t_rail(); t_fmt(); t_input(); t_cfg(); t_buzz(); t_vcc(); t_theme();
     return check_report("pure");
 }

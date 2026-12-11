@@ -317,6 +317,15 @@ sudo udevadm control --reload-rules</pre>
     <h2>Events</h2>
     <ol id="log"></ol>
   </section>
+  <section class="card adv fwonly" id="diagCard">
+    <h2>Diagnostics</h2>
+    <p class="hint">The six technical pages the charger's menu used to open. Raw port counts and the thermistor are only available in
+      developer mode, which the charger refuses while it is charging.</p>
+    <div class="seg" id="diagSeg">
+      <button id="dg1" class="on">Power</button><button id="dg2">Port V</button><button id="dg3">Port I</button><button id="dg4">Status</button><button id="dg5">ADC raw</button><button id="dg6">Limits</button>
+    </div>
+    <div class="kv" id="diag"></div>
+  </section>
   <section class="card fwcard" id="fwcard">
     <h2>Firmware</h2>
     <div class="kv wide" id="fwKv"></div>
@@ -378,7 +387,7 @@ const P_NONE = 10000;                                // page 2: budget value mea
 let dev = null, kind = '', fw = null, busy = false, pickLoader = null, p1 = null, p2 = null, p3 = null, p4 = null, out = null;
 const events = [];                                   // the monitor's log, newest first
 let nrx = 0, lastRx = 0, sending = false, dirty = false, beep = 0, seq = 1, msg = '', reopening = false, leaving = false, entering = false;
-let calScale = 0, calPoint = 0, calBusy = false, calMsg = '';
+let calScale = 0, calPoint = 0, calBusy = false, calMsg = '', diagPage = 1;
 const hist = [...Array(6)].map(() => []);
 const $ = id => document.getElementById(id);
 const six = f => [0, 1, 2, 3, 4, 5].map(f);          // one value per port
@@ -575,6 +584,7 @@ function setView(a) {
 }
 $('bSimple').onclick = () => setView(false);
 $('bAdv').onclick = () => setView(true);
+for (let n = 1; n <= 6; n++) $('dg' + n).onclick = () => { diagPage = n; };
 
 /* ---- charge settings ---- */
 const selI = $('sI'), selV = $('sV');
@@ -973,6 +983,7 @@ function render() {
   if (kind === 'fw') $('bFlash').disabled = busy || !fw || !connected || !!(p1 && p1.run);
   calSync();
   if (inDev()) renderDev(); else renderMonitor();
+  renderDiag();
 }
 
 const item = (name, val, sub) => `<div><span>${name}</span><b class="num">${val}</b>${sub ? '<small class="num">' + sub + '</small>' : ''}</div>`;
@@ -982,6 +993,21 @@ const counts = k => {                       // this run: the net charge in the c
   return `net ${p4.est[k] ? '~' : ''}${n < 0 ? '−' : '+'}${Math.abs(n).toFixed(1)} mAh · from ${p4.vStart[k].toFixed(3)} V`;
 };
 const amps = c => (c * A).toFixed(2) + ' A';
+const mA = c => (c * A * 1000).toFixed(0) + ' mA';
+const setMa = u => (u * 100 / 7).toFixed(0) + ' mA';        // the current setting: 7 iu = 0.1 A (cal.h CUR_UNITS_PER_100MA)
+const vuTxt = v => (v * V).toFixed(3) + ' V';
+const bits6 = v => six(k => (v >> k) & 1).join('');
+const ADC_NAME = ['thermistor', 'P1 voltage', 'P2 voltage', 'P3 voltage', 'P4 voltage', 'P5 voltage', 'P6 voltage',
+                  'input', 'rail', 'P4 current', 'P5 current', 'P6 current', 'P1 current', 'P3 current', 'P2 current', 'bandgap'];
+function adcRaw(k) {                                     // an ADC channel 0..15 as page 3 carries it (developer mode)
+  if (!p3) return null;
+  if (k === 0) return p3.therm;
+  if (k >= 1 && k <= 6) return p3.v[k - 1];
+  if (k === 7) return p3.vin;
+  if (k === 8) return p3.rail;
+  if (k === 15) return p3.bandgap;
+  return p3.i[{ 9: 3, 10: 4, 11: 5, 12: 0, 13: 2, 14: 1 }[k]];   // port currents: ADC 12, 14, 13, 9, 10, 11 (USB.md)
+}
 const vccItem = d => item('VCC', vccOf(d.bandgap).toFixed(2) + ' V', 'bandgap ' + d.bandgap);
 const supplyItems = d => item('Input', vinV(rd(d.vin, d.bandgap)).toFixed(2) + ' V', d.vin + ' cnt') + item('Rail', (d.rail * V).toFixed(3) + ' V', d.rail + ' cnt') + item('Rail PWM', d.railDuty, '/ 400');
 function showVI(p, v, i) { p.v.textContent = (v * V).toFixed(3) + ' V'; p.i.textContent = (i * A).toFixed(3) + ' A'; }
@@ -1046,6 +1072,61 @@ function renderDev() {
     p.applied.classList.toggle('on', sw);
     spark(p.canvas, hist[k]);
   });
+}
+
+/* the six diagnostics pages the charger's menu used to open (dbgscr.c, removed from the firmware: the readings reach the
+   page over the same telemetry as everything else) */
+function renderDiag() {
+  for (let n = 1; n <= 6; n++) $('dg' + n).classList.toggle('on', diagPage === n);
+  const d = p1, rows = [];
+  if (d) {
+    if (diagPage === 1) {
+      rows.push(['Bandgap', String(d.bandgap), 'counts']);
+      rows.push(['VCC', vccOf(d.bandgap).toFixed(3) + ' V', '1.19 V reference']);
+      rows.push(['VIN', vinV(rd(d.vin, d.bandgap)).toFixed(3) + ' V', d.vin + ' cnt']);
+      rows.push(['Rail', vuTxt(d.rail), d.rail + ' cnt']);
+      rows.push(['Rail PWM', String(d.railDuty), '/ 400']);
+      const th = adcRaw(0);
+      rows.push(['ADC0 thermistor', th === null ? 'needs dev mode' : String(th), th === null ? '' : 'cnt']);
+      rows.push(['Fan', p2 && p2.fan ? 'ON' : 'off', 'P0.7']);
+      rows.push(['Strap P3.4', d.strap ? 'high' : 'low']);
+      rows.push(['Stack free', (p2 ? p2.stack : 0) + ' bytes', 'never used since boot']);
+      rows.push(['Uptime', (d.ms / 1000).toFixed(0) + ' s']);
+    } else if (diagPage === 2) {
+      for (let k = 0; k < 6; k++) rows.push(['P' + (k + 1), vuTxt(d.v[k]), p3 ? p3.v[k] + ' cnt' : 'raw count needs dev mode']);
+    } else if (diagPage === 3) {
+      for (let k = 0; k < 6; k++) rows.push(['P' + (k + 1), mA(d.i[k]),
+        (p3 ? p3.i[k] + ' cnt · ' : '') + 'PWM ' + d.duty[k] + ' · ' + STATE[d.state[k]] + ((d.sw >> k) & 1 ? ' · sw' : '')]);
+    } else if (diagPage === 4) {
+      rows.push(['Run', d.run ? 'yes' : 'no']);
+      rows.push(['Voltage', VOLTS[d.volt]]);
+      rows.push(['Current setting', setMa(d.iset), d.iset + ' iu']);
+      rows.push(['Cell target', p2 ? vuTxt(p2.target) : '-']);
+      rows.push(['Rail setpoint', p2 ? vuTxt(p2.setpoint) : '-']);
+      rows.push(['Stop', d.stop ? STOP[d.stop] || d.stop : 'none']);
+      rows.push(['Alarm', d.alarm ? STOP[d.alarm] || d.alarm : 'none']);
+      rows.push(['Rail hold', d.railHold ? 'yes' : 'no']);
+      rows.push(['Strap', d.strap ? 'high' : 'low', p2 && p2.fan ? 'fan on' : 'fan off']);
+      rows.push(['Port state', d.state.join('')]);
+      rows.push(['Port switch', bits6(d.sw), '1 = bleed path']);
+      rows.push(['USB', dev ? 'connected' : 'no host']);
+    } else if (diagPage === 5) {
+      if (!p3) rows.push(['Raw ADC', 'needs developer mode', 'Enter dev mode: all 16 channels']);
+      else for (let k = 0; k < 16; k++) rows.push(['A' + k, String(adcRaw(k)), ADC_NAME[k] + ' · cnt']);
+    } else {
+      rows.push(['Est. input', p2 ? mA(p2.estMa) : '-']);
+      rows.push(['Max in', p2 && p2.ilim ? (p2.ilim / 10).toFixed(1) + ' A' : 'off']);
+      rows.push(['Min in', p2 && p2.vmin ? vminV(p2.vmin).toFixed(2) + ' V' : 'off', p2 && p2.vmin ? (p2.vcut ? 'stop run' : 'limit') : '']);
+      rows.push(['Regulation', p2 ? LMODE[p2.lmode] || p2.lmode : '-']);
+      rows.push(['Budget', !p2 ? '-' : p2.budget >= P_NONE ? 'none' : (p2.budget / 10).toFixed(1) + ' W']);
+      rows.push(['Ports max', p2 && p2.bcnt ? mA(p2.bcnt) : 'none']);
+      rows.push(['Held', p2 ? six(k => (p2.gate[k] & 3) === 2 ? 'W' : (p2.gate[k] & 3) ? 'H' : '-').join(' ') : '-',
+                 'H held · W waiting']);
+      rows.push(['Trip', d.stop === 5 ? 'yes' : 'no', 'minimum input voltage']);
+    }
+  }
+  $('diag').innerHTML = rows.map(r => item(r[0], r[1], r[2])).join('') ||
+                        '<div class="lim">connect the charger to see the readings</div>';
 }
 syncControls();
 setInterval(render, 100);
