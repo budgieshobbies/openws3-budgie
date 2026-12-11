@@ -1,4 +1,4 @@
-# OpenWS3 Budgie Edition: open firmware for the WhoopStor V3
+# OpenWS3 Budgie Edition: open firmware for the WhoopStor V3 ( IF YOU ARE READING THIS, DO NOT FLASH, THIS CURRENTLY DOES NOT WORK, AND MIGHT BRICK YOUR CHARGER, IF YOU HAVE ALREADY FLASHED, I HAVE NO RESPONSABILITY ON IT)
 
 <a href="https://discord.gg/n95aNxqCM"><img src="docs/discord-banner.svg" alt="Join the OpenWS3 Discord: questions, problems, news" width="880"></a>
 
