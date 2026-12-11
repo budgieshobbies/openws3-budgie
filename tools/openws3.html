@@ -669,18 +669,34 @@ async function ispWrite(image, progress) {          // erase and program the who
   while (blocks.length > 1 && blocks[blocks.length - 1].every(x => x === 255)) blocks.pop();   // erased flash reads 0xFF already
   let ok = false;
   for (let n = 0; n < 10 && !ok; n++) {
-    const [c, d] = await ispCmd(0x00, [], 1000);
-    ok = c === 0x00; if (ok) chip = d;
+    const r = await ispCmd(0x00, [], 1000);
+    ok = r.length > 0 && r[0] === 0x00; if (ok) chip = r[1];
     if (!ok) await sleep(500);
   }
   if (!ok) throw new Error('the loader does not answer');
+  // the image has to fit below the settings area, and it has to be refused now, while nothing is erased yet
+  const base = chip && chip.length >= 40 ? chip[15] * 256 : 0, avail = base || 0x10000;
+  let used = image.length;
+  while (used > 0 && image[used - 1] === 255) used--;                  // erased flash reads 0xFF already
+  if (used > avail) throw new Error('this image needs ' + used + ' bytes of program flash but this unit has ' + avail +
+    (base ? ': its settings area takes ' + (0x10000 - base) + ' bytes at 0x' + base.toString(16).toUpperCase().padStart(4, '0') : '') +
+    '. Set the EEPROM size to 1K in STC-ISP and flash again: nothing has been erased');
   await ispCmd(0x01, [0, 0, 0, 0, 0, 0, 0x80]);
   await ispCmd(0x05, [0, 0, 0x5a, 0xa5]);
   await ispCmd(0x03, [0, 0, 0x5a, 0xa5]);
   await sleep(300);
+  const at = a => '0x' + a.toString(16).toUpperCase().padStart(4, '0');
   for (let i = 0; i < blocks.length; i++) {
-    const a = 128 * i, [c, d] = await ispCmd(i ? 0x12 : 0x32, [a >> 8, a & 255, 0x5a, 0xa5, ...blocks[i]]);
-    if (c !== 0x02 || !d || d[0] !== 0x54) throw new Error('the unit refused block ' + (i + 1) + ' of ' + blocks.length);
+    const a = 128 * i;
+    let why = '';
+    for (let n = 0; n < 3; n++) {                                      // one dropped frame must not kill the flash
+      const r = await ispCmd(i ? 0x12 : 0x32, [a >> 8, a & 255, 0x5a, 0xa5, ...blocks[i]]);
+      if (!r.length) { why = 'no answer from the unit'; continue; }    // the loader timed out: try the block again
+      const [c, d] = r;
+      if (c === 0x02 && d && d[0] === 0x54) { why = ''; break; }
+      why = 'the unit refused';
+    }
+    if (why) throw new Error(why + ' writing block ' + (i + 1) + ' of ' + blocks.length + ' at ' + at(a));
     progress(100 * (i + 1) / blocks.length);
   }
   try { await ispSend(ispFrame(0xff, [1])); } catch (e) {}   // the unit resets: no answer to wait for

@@ -199,11 +199,25 @@ def write(dev, data, addr=0, erase=False, dry_run=False):
         return 0
 
     isp = Isp(dev)
+    info = None
     for _ in range(10):                  # a loader that has only just enumerated may not answer yet
-        if handshake(isp): break
+        info = handshake(isp)
+        if info: break
         time.sleep(0.5)
     else:
         print('[-] handshake failed'); return 1
+
+    # the image has to fit below the settings area, and it has to be refused now, while nothing is erased yet
+    base = info[15] * 256 if len(info) >= 40 else 0
+    avail = base or 0x10000
+    used = len(data)
+    while used and data[used - 1] == 0xff:          # erased flash reads 0xFF already
+        used -= 1
+    if used > avail:
+        where = f': its settings area takes {0x10000 - base} bytes at {base:#06x}' if base else ''
+        print(f'[-] this image needs {used} bytes of program flash but this unit has {avail}{where}')
+        print('    set the EEPROM size to 1K in STC-ISP and flash again: nothing has been erased')
+        return 1
 
     if erase:
         print('[i] erase/setup sequence')
@@ -214,12 +228,20 @@ def write(dev, data, addr=0, erase=False, dry_run=False):
 
     for i, blk in enumerate(blocks):
         cmd = 0x32 if i == 0 else 0x12
-        isp.send_frame(program_frame(cmd, addr, blk))
-        r = isp.recv_frame(2.0)
-        c, d = parse(r)
-        ok = (c == 0x02 and d and d[0] == 0x54)
-        if not ok:
-            print(f'[-] block {i} addr {addr:#06x}: reply cmd={c} data={d.hex() if d else None}')
+        why, c, d = '', None, None
+        for _ in range(3):                           # one dropped frame must not kill the flash
+            isp.send_frame(program_frame(cmd, addr, blk))
+            r = isp.recv_frame(2.0)
+            c, d = parse(r)
+            if c is None:
+                why = 'no answer from the unit'      # the loader timed out: try the block again
+                continue
+            if c == 0x02 and d and d[0] == 0x54:
+                why = ''
+                break
+            why = 'the unit refused'
+        if why:
+            print(f'[-] {why} writing block {i+1} of {len(blocks)} at {addr:#06x}: reply cmd={c} data={d.hex() if d else None}')
             return 1
         addr += 128
         time.sleep(0.002)
