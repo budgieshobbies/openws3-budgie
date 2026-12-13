@@ -9,16 +9,14 @@
 #define FULL       4092       /* a raw mean this close to 4095 is at full scale: the input is beyond what the ADC measures */
 
 static uint16_t XD raw[NADC], filt[NADC];       /* raw: counts as converted; filt: the filtered counts (adc.h) */
-static uint16_t XD gain;                        /* 4096 * BG_NOM / bandgap (no initialiser: README build rule 1) */
+static uint16_t XD gain;                        /* 4096 * BG_NOM / bandgap: normalises every channel to the VCC the scales were made at */
 static uint32_t XD tmp;                         /* the 32-bit products of adc_now and conv: external RAM, not direct */
 static uint8_t  XD slow_div;
-static uint8_t  XD cal_applied;                  /* added: 1 once calibration has been applied */
 
 uint16_t adc_base(uint8_t ch)
 {
     ch &= 0x0F;
-    if (ch != ADC_VIN) return raw[ch];               /* only the input voltage is corrected (adc.h) */
-    tmp = (uint32_t)raw[ch] * gain + 2048;
+    tmp = (uint32_t)raw[ch] * gain + 2048;       /* every channel: raw counts are relative to VCC, so a supply change shifts them all */
     return (uint16_t)(tmp >> 12);
 }
 
@@ -35,7 +33,7 @@ static void conv(uint8_t ch, uint8_t sh)
     uint8_t k;
     for (k = 0; k < (uint8_t)(1u << sh); k++) s += hal_adc(ch);
     raw[ch] = s >> sh;
-    if (ch == ADC_BANDGAP && raw[ch] && !cal_applied) {
+    if (ch == ADC_BANDGAP && raw[ch]) {
         tmp = (uint32_t)BG_NOM << 12;
         gain = (uint16_t)(tmp / raw[ch]);
     }
@@ -62,7 +60,6 @@ void adc_prime(void)
     adc_scan(); adc_scan_slow_now();
     for (ch = 0; ch < NADC; ch++) filt[ch] = adc_now(ch);
     adc_scan(); adc_scan_slow_now();
-    cal_applied = 1;   /* added: mark that calibration is applied */
 }
 
 uint16_t adc_raw(uint8_t ch) { return raw[ch & 0x0F]; }
