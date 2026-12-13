@@ -8,7 +8,7 @@
 #include "calib.h"
 
 #define CFG_ADDR     0x0000           /* the start of the EEPROM area: units flashed with a small one (2 KB) work too */
-#define CFG_LAYOUT   0xB6             /* change it whenever cfg_t changes: an old page then loads the defaults */
+#define CFG_LAYOUT   0xB7             /* change it whenever cfg_t changes: an old page then loads the defaults */
 
 typedef struct {
     uint8_t cur;                      /* charge current, iu: 21..91 (0.3..1.3 A) */
@@ -20,6 +20,7 @@ typedef struct {
     uint8_t ch_off;                   /* bit k set: port k sits the run out */
     uint8_t usb_off;                  /* 1 = DISABLE USB POWER: the input bypass (P5.3) is never turned on, see hal_profile */
     uint8_t cal_eff;                  /* assumed converter efficiency, percent (limits.h lim_cfg_t.eff) */
+    uint8_t cal_supply_id;          /* added: identifies supply condition for calibration persistence */
     calib_t cal;                      /* per-scale gain / offset applied by adc_now() (calib.h) */
 } cfg_t;
 
